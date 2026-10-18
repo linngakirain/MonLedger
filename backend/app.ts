@@ -33,13 +33,19 @@ app.use(requireRoleMinimum('basic'))
 app.use(notFoundHandler)
 app.use(globalErrorHandler)
 
-const options = {
-  key: fs.readFileSync(env.APP_KEY_PATH),
-  cert: fs.readFileSync(env.APP_CERT_PATH),
-}
+if (env.APP_KEY_PATH && env.APP_CERT_PATH) {
+  const options = {
+    key: fs.readFileSync(env.APP_KEY_PATH),
+    cert: fs.readFileSync(env.APP_CERT_PATH),
+  }
 
-https.createServer(options, app).listen(env.PORT, () => {
-  console.log(`Running HTTPS on ${env.PORT}`)
-})
+  https.createServer(options, app).listen(env.PORT, () => {
+    console.log(`Running HTTPS on ${env.PORT}`)
+  })
+} else {
+  app.listen(env.PORT, () => {
+    console.log(`Running HTTP on ${env.PORT}`)
+  })
+}
 
 export default app

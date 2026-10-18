@@ -1,8 +1,18 @@
 import type { NextConfig } from 'next'
 
+const apiOrigin = process.env.API_URL ?? 'http://127.0.0.1:4000'
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  async rewrites() {
+    return [
+      {
+        source: '/auth/:path*',
+        destination: `${apiOrigin}/auth/:path*`,
+      },
+    ]
+  },
   turbopack: {
     rules: {
       '*.css': {

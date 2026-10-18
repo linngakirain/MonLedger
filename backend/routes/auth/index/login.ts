@@ -3,9 +3,8 @@ import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { findUserAuthByUsername } from '#src/utils/user/findUser'
 import type { UserPostAuthRequest } from '@monledger/shared/schema/index'
 import { verify } from 'node-argon2'
-import { randomUUID, createHash } from 'node:crypto'
 import { type Response } from 'express'
-import { StatusCode } from '@monledger/shared/types/statusCode'
+import { openSession } from './session.ts'
 
 async function isPasswordCorrect(hash: string, password: string) {
   try {
@@ -13,13 +12,6 @@ async function isPasswordCorrect(hash: string, password: string) {
   } catch {
     return false
   }
-}
-
-function generateCookieKey() {
-  const value = randomUUID()
-  const hash = createHash('sha256').update(value).digest('hex')
-
-  return { value, hash }
 }
 
 export async function login(
@@ -36,19 +28,5 @@ export async function login(
     return reject(res)
   }
 
-  const { value, hash } = generateCookieKey()
-  const sessionWindow = req.app.locals.SESSION_WINDOW
-  await db.query(
-    'INSERT INTO sessions(session_id_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
-    [hash, user.userId, sessionWindow],
-  )
-
-  res.cookie('__Host-session', value, {
-    maxAge: sessionWindow * 1000,
-    signed: true,
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-  })
-  res.sendStatus(StatusCode.OK)
+  await openSession(db, user.userId, req.app.locals.SESSION_WINDOW, res)
 }

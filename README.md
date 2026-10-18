@@ -2,22 +2,13 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Database
 
-The API uses PostgreSQL. Create an empty database, then run the initializer. It applies `backend/utils/database/schema.sql` and creates one premium account and one basic account.
+The API uses PostgreSQL. The initializer creates the `monledger` database when it does not exist, writes `DATABASE_URL` to `.env` when that value is missing, applies `backend/utils/database/schema.sql`, and creates one premium account and one basic account.
 
 ```bash
-createdb monledger
 npm run init-database
 ```
 
-The initializer asks for a connection URL, then the premium and basic usernames and passwords. A local URL looks like this:
-
-```
-postgres://localhost:5432/monledger
-```
-
-```
-DATABASE_URL=postgres://localhost:5432/monledger
-```
+The generated URL is `postgres://localhost:5432/monledger`. Set `DATABASE_URL` before running the command to use a different server. The initializer then asks for the premium and basic usernames and passwords.
 
 ## Getting Started
 
@@ -33,7 +24,7 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result. `npm run dev` also starts the API on port 4000, and the page sends `/auth` requests there. Set `APP_KEY_PATH` and `APP_CERT_PATH` to serve that API over HTTPS.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

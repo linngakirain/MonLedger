@@ -19,6 +19,7 @@ export async function logout(req: Request, res: Response) {
     httpOnly: true,
     secure: true,
     sameSite: 'strict',
+    path: '/',
   })
   res.sendStatus(StatusCode.OK)
 }

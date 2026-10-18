@@ -6,11 +6,13 @@
     "#src/*": "./backend/*.ts"
   },
   "scripts": {
-    "dev": "next dev frontend",
+    "dev": "tsx backend/app.ts & next dev frontend",
+    "dev:web": "next dev frontend",
+    "dev:api": "tsx backend/app.ts",
     "build": "next build frontend",
     "start": "next start frontend",
     "lint": "eslint",
-    "init-database": "tsx backend/utils/database/initializeDatabase.ts"
+    "init-database": "tsx backend/utils/database/initializeDatabase.mts"
   },
   "dependencies": {
     "@monledger/shared": "file:shared",

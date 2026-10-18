@@ -13,5 +13,5 @@
       "@monledger/shared/*": ["../shared/*"]
     }
   },
-  "include": ["./**/*.ts", "./**/*.d.ts", "../shared/**/*.ts"]
+    "include": ["./**/*.ts", "./**/*.mts", "./**/*.d.ts", "../shared/**/*.ts"]
 }
