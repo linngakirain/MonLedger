@@ -1,5 +1,24 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Database
+
+The API uses PostgreSQL. Create an empty database, then run the initializer. It applies `backend/utils/database/schema.sql` and creates one premium account and one basic account.
+
+```bash
+createdb monledger
+npm run init-database
+```
+
+The initializer asks for a connection URL, then the premium and basic usernames and passwords. A local URL looks like this:
+
+```
+postgres://localhost:5432/monledger
+```
+
+```
+DATABASE_URL=postgres://localhost:5432/monledger
+```
+
 ## Getting Started
 
 First, run the development server:

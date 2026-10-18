@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "#src/*": ["./*"],
+      "@monledger/shared/*": ["../shared/*"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.d.ts", "../shared/**/*.ts"]
+}
