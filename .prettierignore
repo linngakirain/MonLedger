@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+build
+out
+coverage
+.cache
+.vite
+*.tsbuildinfo
+
+package.json
+package-lock.json
+.npmrc
