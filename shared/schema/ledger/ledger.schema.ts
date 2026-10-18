@@ -1,0 +1,23 @@
+import { z } from 'zod'
+
+export const DirectionSchema = z.enum(['in', 'out'])
+
+export const WalletSchema = z.object({
+  walletId: z.number().int().positive(),
+  name: z.string(),
+  balance: z.number(),
+})
+
+export const TransactionSchema = z.object({
+  transactionId: z.number().int().positive(),
+  ts: z.string(),
+  account: z.string(),
+  debit: z.number(),
+  credit: z.number(),
+  category: z.string(),
+  remark: z.string(),
+})
+
+export type Direction = z.infer<typeof DirectionSchema>
+export type Wallet = z.infer<typeof WalletSchema>
+export type Transaction = z.infer<typeof TransactionSchema>

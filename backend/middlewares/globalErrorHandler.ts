@@ -9,6 +9,7 @@ export const globalErrorHandler: ErrorRequestHandler = (
   _next,
 ) => {
   if (req.user == null) {
+    console.error(err)
     return reject(res)
   }
 

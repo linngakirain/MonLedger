@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
         source: '/auth/:path*',
         destination: `${apiOrigin}/auth/:path*`,
       },
+      {
+        source: '/wallets',
+        destination: `${apiOrigin}/wallets`,
+      },
+      {
+        source: '/transactions',
+        destination: `${apiOrigin}/transactions`,
+      },
     ]
   },
   turbopack: {
