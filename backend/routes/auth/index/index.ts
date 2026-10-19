@@ -1,8 +1,11 @@
-import { UserAuthRequestSchema } from '@monledger/shared/schema/index'
+import {
+  DisplayCurrencySchema,
+  UserAuthRequestSchema,
+} from '@monledger/shared/schema/index'
 import { Router } from 'express'
+import { updateDisplayCurrency } from './currency.ts'
 import { currentSession } from './current.ts'
 import { login } from './login.ts'
-import { logout } from './logout.ts'
 import { signup } from './signup.ts'
 import { requireBody, requireRoleMinimum } from '#src/middlewares/require/index'
 
@@ -13,5 +16,9 @@ router.post('/signup', requireBody(UserAuthRequestSchema), signup)
 router.post('/login', requireBody(UserAuthRequestSchema), login)
 
 router.get('/session', requireRoleMinimum('basic'), currentSession)
-
-router.post('/logout', requireRoleMinimum('basic'), logout)
+router.patch(
+  '/currency',
+  requireRoleMinimum('basic'),
+  requireBody(DisplayCurrencySchema),
+  updateDisplayCurrency,
+)

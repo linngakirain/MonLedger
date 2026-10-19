@@ -1,26 +1,25 @@
-import { createHash } from 'crypto'
 import type { RequestHandler } from 'express'
 import { findUserByUserId } from '#src/utils/user/findUser'
+import { readSessionToken } from '#src/utils/user/sessionToken'
 
 export const injectUser: RequestHandler = async (req, _, next) => {
   try {
-    const cookie = req.signedCookies['__Host-session']
-    if (!cookie) {
+    const token = req.cookies['__Host-session']
+    if (typeof token !== 'string' || token.length === 0) {
       return next()
     }
 
-    const db = req.app.locals.db
-    const hash = createHash('sha256').update(cookie).digest('hex')
-    const result = await db.query(
-      'SELECT user_id FROM sessions WHERE session_id_hash = $1 AND expires_at > now()',
-      [hash],
-    )
-    const sessionInfo = result.rows[0]
-    if (!sessionInfo) {
+    let userId: number | null
+    try {
+      userId = await readSessionToken(token)
+    } catch {
+      return next()
+    }
+    if (userId == null) {
       return next()
     }
 
-    const user = await findUserByUserId(db, sessionInfo['user_id'])
+    const user = await findUserByUserId(req.app.locals.db, userId)
     if (user == null) {
       return next()
     }

@@ -4,7 +4,7 @@ import { findUserAuthByUsername } from '#src/utils/user/findUser'
 import type { UserPostAuthRequest } from '@monledger/shared/schema/index'
 import { verify } from 'node-argon2'
 import { type Response } from 'express'
-import { openSession } from './session.ts'
+import { StatusCode } from '@monledger/shared/types/statusCode'
 
 async function isPasswordCorrect(hash: string, password: string) {
   try {
@@ -28,5 +28,9 @@ export async function login(
     return reject(res)
   }
 
-  await openSession(db, user.userId, req.app.locals.SESSION_WINDOW, res)
+  res.status(StatusCode.OK).json({
+    userId: user.userId,
+    username: user.username,
+    role: user.role,
+  })
 }

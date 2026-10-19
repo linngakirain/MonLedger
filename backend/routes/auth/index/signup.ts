@@ -5,7 +5,6 @@ import { StatusCode } from '@monledger/shared/types/statusCode'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { isUniqueViolation } from '#src/utils/database/postgresError'
 import { findUserAuthByUsername } from '#src/utils/user/findUser'
-import { openSession } from './session.ts'
 
 export async function signup(
   req: ValidatedRequest<UserPostAuthRequest>,
@@ -18,13 +17,11 @@ export async function signup(
   }
 
   const passwordHash = await hash(req.body.password)
-  let userId: number
   try {
-    const inserted = await db.query(
-      'INSERT INTO users(username, password_hash, role) VALUES ($1, $2, $3) RETURNING user_id',
+    await db.query(
+      'INSERT INTO users(username, password_hash, role) VALUES ($1, $2, $3)',
       [req.body.username, passwordHash, 'basic'],
     )
-    userId = inserted.rows[0]['user_id']
   } catch (error) {
     if (isUniqueViolation(error)) {
       return res.sendStatus(StatusCode.Conflict)
@@ -32,5 +29,5 @@ export async function signup(
     throw error
   }
 
-  await openSession(db, userId, req.app.locals.SESSION_WINDOW, res)
+  res.sendStatus(StatusCode.OK)
 }

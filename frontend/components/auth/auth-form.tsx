@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type SubmitEvent } from 'react'
+import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -78,9 +79,8 @@ export function AuthForm() {
 
     setSubmitting(true)
     try {
-      const response = await fetch(
-        apiUrl(mode === 'login' ? '/auth/login' : '/auth/signup'),
-        {
+      if (mode === 'signup') {
+        const response = await fetch(apiUrl('/auth/signup'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -88,25 +88,31 @@ export function AuthForm() {
             username: username.trim(),
             password,
           }),
-        },
-      )
+        })
+        if (response.status === 409) {
+          setFormError('That username is already taken.')
+          return
+        }
+        if (!response.ok) {
+          setFormError('Something went wrong. Try again.')
+          return
+        }
+      }
 
-      if (response.ok) {
+      const result = await signIn('credentials', {
+        username: username.trim(),
+        password,
+        redirect: false,
+      })
+      if (result?.ok) {
         router.replace('/home')
         return
       }
-
-      if (response.status === 403 && mode === 'login') {
-        setFormError('That username or password is incorrect.')
-        return
-      }
-
-      if (response.status === 409) {
-        setFormError('That username is already taken.')
-        return
-      }
-
-      setFormError('Something went wrong. Try again.')
+      setFormError(
+        mode === 'login'
+          ? 'That username or password is incorrect.'
+          : 'Something went wrong. Try again.',
+      )
     } catch {
       setFormError('The server could not be reached.')
     } finally {
