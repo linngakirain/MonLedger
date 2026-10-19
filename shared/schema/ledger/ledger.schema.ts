@@ -28,7 +28,6 @@ export const TransactionSchema = z.object({
   debit: z.number(),
   credit: z.number(),
   category: z.string(),
-  paymentMethod: z.string(),
   remark: z.string(),
 })
 

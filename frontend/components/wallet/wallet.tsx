@@ -35,7 +35,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('')
   const [remark, setRemark] = useState('')
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
@@ -128,7 +127,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setDirection(transaction.debit > 0 ? 'in' : 'out')
     setAmount(Math.abs(transactionAmount(transaction)).toFixed(2))
     setCategory(transaction.category)
-    setPaymentMethod(transaction.paymentMethod)
     setRemark(transaction.remark)
     setTs(toInputTime(transaction.ts))
   }
@@ -137,7 +135,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setEditingId(null)
     setEditingTransactionId(null)
     setAmount('')
-    setPaymentMethod('')
     setRemark('')
     setFormError('')
   }
@@ -156,10 +153,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
       setFormError('Enter a category.')
       return
     }
-    if (paymentMethod.trim().length < 1) {
-      setFormError('Enter a payment method.')
-      return
-    }
     setSubmitting(true)
     try {
       const response = await apiFetch(`/transactions/${editingId}`, {
@@ -171,7 +164,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
           amount,
           direction,
           category: category.trim(),
-          paymentMethod: paymentMethod.trim(),
           ts,
           remark: remark.trim(),
         }),
@@ -335,7 +327,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <main className="flex min-h-dvh flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <AccountHeader
         username={username}
         submitting={submitting}
@@ -450,22 +442,19 @@ export function WalletHistory({ walletId }: { walletId: string }) {
             <FormError message={formError} className="mt-4" />
             {editingId == null ? null : (
               <form
-                className="mt-6 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
+                className="mt-6 grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
                 onSubmit={onSave}
               >
-                <div className="space-y-2">
-                  <span className="text-sm font-medium" id="direction-label">
-                    Direction
-                  </span>
+                <Field label="Direction" htmlFor="direction-out">
                   <div
                     role="group"
-                    aria-labelledby="direction-label"
                     className="border-input grid h-12 grid-cols-2 border lg:h-10"
                   >
                     <button
+                      id="direction-out"
                       type="button"
                       aria-pressed={direction === 'out'}
-                      className={`text-base lg:text-sm ${
+                      className={`h-full text-base lg:text-sm ${
                         direction === 'out'
                           ? 'bg-foreground text-background'
                           : 'bg-background'
@@ -477,7 +466,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                     <button
                       type="button"
                       aria-pressed={direction === 'in'}
-                      className={`border-input border-l text-base lg:text-sm ${
+                      className={`border-input h-full border-l text-base lg:text-sm ${
                         direction === 'in'
                           ? 'bg-foreground text-background'
                           : 'bg-background'
@@ -487,21 +476,13 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                       Money in
                     </button>
                   </div>
-                </div>
+                </Field>
                 <Field label="Category" htmlFor="category">
                   <Input
                     id="category"
                     value={category}
                     maxLength={40}
                     onChange={(event) => setCategory(event.target.value)}
-                  />
-                </Field>
-                <Field label="Payment method" htmlFor="payment-method">
-                  <Input
-                    id="payment-method"
-                    value={paymentMethod}
-                    maxLength={40}
-                    onChange={(event) => setPaymentMethod(event.target.value)}
                   />
                 </Field>
                 <Field label="Amount" htmlFor="amount">
@@ -517,6 +498,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                     id="ts"
                     type="datetime-local"
                     value={ts}
+                    className="appearance-none"
                     onChange={(event) => setTs(event.target.value)}
                   />
                 </Field>

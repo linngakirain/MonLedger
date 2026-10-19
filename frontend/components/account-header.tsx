@@ -15,6 +15,7 @@ export function AccountHeader({
 }) {
   const pathname = usePathname()
   const onHome = pathname === '/home' || pathname.startsWith('/wallets')
+  const onSummary = pathname === '/summary'
   const onGoals = pathname === '/goals'
   const onAssistant = pathname === '/assistant'
   const currentClass = (current: boolean) => (current ? 'font-medium' : '')
@@ -34,6 +35,13 @@ export function AccountHeader({
             className={`hidden min-h-11 items-center text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onHome)}`}
           >
             Home
+          </Link>
+          <Link
+            href="/summary"
+            aria-current={onSummary ? 'page' : undefined}
+            className={`hidden min-h-11 items-center text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onSummary)}`}
+          >
+            Summary
           </Link>
           <Link
             href="/goals"
@@ -65,19 +73,27 @@ export function AccountHeader({
         </div>
       </header>
       <nav className="bg-background fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-4">
           <Link
             href="/home"
             aria-current={onHome ? 'page' : undefined}
-            className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 text-xs ${currentClass(onHome)}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${currentClass(onHome)}`}
           >
             <HomeIcon />
             Home
           </Link>
           <Link
+            href="/summary"
+            aria-current={onSummary ? 'page' : undefined}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${currentClass(onSummary)}`}
+          >
+            <SummaryIcon />
+            Summary
+          </Link>
+          <Link
             href="/goals"
             aria-current={onGoals ? 'page' : undefined}
-            className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 text-xs ${currentClass(onGoals)}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${currentClass(onGoals)}`}
           >
             <GoalsIcon />
             Goals
@@ -85,7 +101,7 @@ export function AccountHeader({
           <Link
             href="/assistant"
             aria-current={onAssistant ? 'page' : undefined}
-            className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 text-xs ${currentClass(onAssistant)}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${currentClass(onAssistant)}`}
           >
             <AssistantIcon />
             Assistant
@@ -117,6 +133,14 @@ function HomeIcon() {
   return (
     <Icon>
       <path d="M2.5 7.5L8 2.5l5.5 5V13.5h-4v-4h-3v4h-4V7.5z" />
+    </Icon>
+  )
+}
+
+function SummaryIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 12.5V8M6.5 12.5V5M10 12.5V7.5M13.5 12.5V3.5" />
     </Icon>
   )
 }

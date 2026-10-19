@@ -15,6 +15,9 @@ process.env.AUTH_TRUST_HOST = 'true'
 const apiOrigin = process.env.API_URL ?? 'http://127.0.0.1:4000'
 
 const nextConfig: NextConfig = {
+  devIndicators: {
+    position: 'top-right',
+  },
   cacheComponents: true,
   partialPrefetching: true,
   async rewrites() {

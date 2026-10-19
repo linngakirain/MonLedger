@@ -16,7 +16,7 @@ export function Field({
 }) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex h-5 items-center justify-between">
         <Label htmlFor={htmlFor}>{label}</Label>
         {action}
       </div>

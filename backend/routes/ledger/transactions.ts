@@ -132,7 +132,6 @@ async function insertPosting(
   entryId: number,
   ts: string,
   category: string,
-  paymentMethod: string,
   remark: string,
   lines: {
     account: string
@@ -143,8 +142,8 @@ async function insertPosting(
 ) {
   for (const line of lines) {
     await client.query(
-      `INSERT INTO transactions(entry_id, user_id, wallet_id, ts, account, debit, credit, category, payment_method, remark)
-       VALUES ($1, $2, $3, $4::timestamp, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO transactions(entry_id, user_id, wallet_id, ts, account, debit, credit, category, remark)
+       VALUES ($1, $2, $3, $4::timestamp, $5, $6, $7, $8, $9)`,
       [
         entryId,
         userId,
@@ -154,7 +153,6 @@ async function insertPosting(
         line.debit,
         line.credit,
         category,
-        paymentMethod,
         remark,
       ],
     )
@@ -213,7 +211,7 @@ export async function listTransactions(
   }
 
   const rows = await req.app.locals.db.query(
-    `SELECT t.transaction_id, t.entry_id, t.wallet_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.payment_method, t.remark
+    `SELECT t.transaction_id, t.entry_id, t.wallet_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.remark
      FROM transactions t
      JOIN wallets w ON w.wallet_id = t.wallet_id
      WHERE t.user_id = $1
@@ -232,7 +230,6 @@ export async function listTransactions(
     debit: money(row.debit),
     credit: money(row.credit),
     category: row.category,
-    paymentMethod: row.payment_method,
     remark: row.remark,
   }))
   res.json(transactions)
@@ -268,7 +265,6 @@ export async function createTransaction(
       Number(entry.rows[0].entry_id),
       ts,
       req.body.category,
-      req.body.paymentMethod,
       req.body.remark,
       postingLines(
         req.body.direction,
@@ -341,8 +337,8 @@ export async function updateTransaction(
     for (const row of posted) {
       await client.query(
         `UPDATE transactions
-         SET wallet_id = $1, ts = $2::timestamp, account = $3, debit = $4, credit = $5, category = $6, payment_method = $7, remark = $8
-         WHERE transaction_id = $9 AND user_id = $10`,
+         SET wallet_id = $1, ts = $2::timestamp, account = $3, debit = $4, credit = $5, category = $6, remark = $7
+         WHERE transaction_id = $8 AND user_id = $9`,
         [
           row.line.walletId,
           ts,
@@ -350,7 +346,6 @@ export async function updateTransaction(
           row.line.debit,
           row.line.credit,
           req.body.category,
-          req.body.paymentMethod,
           req.body.remark,
           row.transactionId,
           userId,

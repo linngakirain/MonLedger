@@ -19,7 +19,6 @@ import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
-import { MonthPanel } from '@/components/wallet/month-panel'
 import { formatMoney, formatTime, transactionAmount } from '@/lib/format'
 
 function nowLocal() {
@@ -45,21 +44,13 @@ export function Home() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [ledger, setLedger] = useState<Transaction[]>([])
-  const [monthView, setMonthView] = useState<{
-    currency: string
-    ledger: Transaction[]
-    wallets: Wallet[]
-    rows: Transaction[]
-    failed: boolean
-  } | null>(null)
-  const [month, setMonth] = useState('')
   const [walletName, setWalletName] = useState('')
   const [walletCurrency, setWalletCurrency] = useState('HKD')
+  const [addingWallet, setAddingWallet] = useState(false)
   const [walletId, setWalletId] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('')
   const [remark, setRemark] = useState('')
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
@@ -170,109 +161,6 @@ export function Home() {
   }, [])
 
   useEffect(() => {
-    const now = new Date()
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
-    setMonth(local.toISOString().slice(0, 7))
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    async function convertMonth() {
-      const rows = ledger.map((transaction) => ({ ...transaction }))
-      const pending: number[] = []
-      const items: { amount: number; from: string; to: string }[] = []
-      ledger.forEach((transaction, index) => {
-        const from =
-          wallets.find((item) => item.walletId === transaction.walletId)
-            ?.currency || 'HKD'
-        if (from === displayCurrency) {
-          return
-        }
-        pending.push(index)
-        items.push({
-          amount: transactionAmount(transaction),
-          from,
-          to: displayCurrency,
-        })
-      })
-      if (items.length === 0) {
-        if (!cancelled) {
-          setMonthView({
-            currency: displayCurrency,
-            ledger,
-            wallets,
-            rows,
-            failed: false,
-          })
-        }
-        return
-      }
-      try {
-        let amounts: (number | null)[] = []
-        for (let start = 0; start < items.length; start += 5000) {
-          const response = await apiFetch('/rates', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ items: items.slice(start, start + 5000) }),
-          })
-          if (!response.ok) {
-            throw new Error('rates')
-          }
-          const body = (await response.json()) as { amounts: (number | null)[] }
-          amounts = amounts.concat(body.amounts)
-        }
-        const failed = pending.some((index, itemIndex) => {
-          const amount = amounts[itemIndex]
-          if (amount == null) {
-            return true
-          }
-          rows[index] = {
-            ...rows[index],
-            debit: amount > 0 ? amount : 0,
-            credit: amount < 0 ? -amount : 0,
-          }
-          return false
-        })
-        if (cancelled) {
-          return
-        }
-        if (failed) {
-          setMonthView({
-            currency: displayCurrency,
-            ledger,
-            wallets,
-            rows: [],
-            failed: true,
-          })
-          return
-        }
-        setMonthView({
-          currency: displayCurrency,
-          ledger,
-          wallets,
-          rows,
-          failed: false,
-        })
-      } catch {
-        if (!cancelled) {
-          setMonthView({
-            currency: displayCurrency,
-            ledger,
-            wallets,
-            rows: [],
-            failed: true,
-          })
-        }
-      }
-    }
-    void convertMonth()
-    return () => {
-      cancelled = true
-    }
-  }, [ledger, wallets, displayCurrency])
-
-  useEffect(() => {
     setTs((current) => current || nowLocal())
     let cancelled = false
     async function loadSession() {
@@ -353,6 +241,7 @@ export function Home() {
       }
       setWalletName('')
       setWalletCurrency('HKD')
+      setAddingWallet(false)
       await loadLedger()
     } catch {
       setFormError('The server could not be reached.')
@@ -376,7 +265,6 @@ export function Home() {
     setDirection(transaction.debit > 0 ? 'in' : 'out')
     setAmount(Math.abs(transactionAmount(transaction)).toFixed(2))
     setCategory(transaction.category)
-    setPaymentMethod(transaction.paymentMethod)
     setRemark(transaction.remark)
     setTs(toInputTime(transaction.ts))
   }
@@ -385,7 +273,6 @@ export function Home() {
     setEditingId(null)
     setEditingTransactionId(null)
     setAmount('')
-    setPaymentMethod('')
     setRemark('')
     setFormError('')
   }
@@ -401,8 +288,9 @@ export function Home() {
       setFormError('Enter a category.')
       return
     }
-    if (paymentMethod.trim().length < 1) {
-      setFormError('Enter a payment method.')
+    const wallet = wallets.find((item) => item.walletId === Number(walletId))
+    if (wallet == null) {
+      setFormError('Choose a wallet.')
       return
     }
     setSubmitting(true)
@@ -418,7 +306,6 @@ export function Home() {
             amount,
             direction,
             category: category.trim(),
-            paymentMethod: paymentMethod.trim(),
             ts,
             remark: remark.trim(),
           }),
@@ -439,7 +326,6 @@ export function Home() {
       setEditingId(null)
       setEditingTransactionId(null)
       setAmount('')
-      setPaymentMethod('')
       setRemark('')
       await loadLedger()
     } catch {
@@ -472,7 +358,6 @@ export function Home() {
         setEditingId(null)
         setEditingTransactionId(null)
         setAmount('')
-        setPaymentMethod('')
         setRemark('')
       }
       await loadLedger()
@@ -507,13 +392,6 @@ export function Home() {
     return a[0].localeCompare(b[0])
   })
   const rateError = balance == null ? 'Exchange rates are unavailable.' : ''
-  const shownMonth =
-    monthView != null &&
-    monthView.currency === displayCurrency &&
-    monthView.ledger === ledger &&
-    monthView.wallets === wallets
-      ? monthView
-      : null
 
   function transactionCurrency(transaction: Transaction) {
     return (
@@ -577,7 +455,7 @@ export function Home() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="flex min-h-dvh flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <AccountHeader
         username={username}
         submitting={submitting}
@@ -673,7 +551,29 @@ export function Home() {
             <p className="text-muted-foreground mt-2 text-sm">{rateError}</p>
           )}
 
-          <h1 className="mt-8 text-sm font-medium">Wallets</h1>
+          <div className="mt-8 flex items-center justify-between gap-3">
+            <h1 className="text-sm font-medium">Wallets</h1>
+            {addingWallet ? (
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline lg:hidden"
+                onClick={() => {
+                  setAddingWallet(false)
+                  setFormError('')
+                }}
+              >
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline lg:hidden"
+                onClick={() => setAddingWallet(true)}
+              >
+                Add
+              </button>
+            )}
+          </div>
           {wallets.length === 0 ? (
             <p className="text-muted-foreground mt-3 text-sm leading-6">
               Add a wallet to start recording money.
@@ -698,7 +598,10 @@ export function Home() {
             </ul>
           )}
 
-          <form className="mt-6 space-y-3" onSubmit={onCreateWallet}>
+          <form
+            className={`mt-6 space-y-3 ${addingWallet ? '' : 'hidden lg:block'}`}
+            onSubmit={onCreateWallet}
+          >
             <Field label="Wallet name" htmlFor="wallet-name">
               <Input
                 id="wallet-name"
@@ -727,22 +630,10 @@ export function Home() {
         </aside>
 
         <section className="min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          {shownMonth == null ? null : shownMonth.failed ? (
-            <p className="text-muted-foreground text-sm">
-              Exchange rates are unavailable.
-            </p>
-          ) : (
-            <MonthPanel
-              transactions={shownMonth.rows}
-              month={month}
-              onMonth={setMonth}
-              currency={displayCurrency}
-            />
-          )}
-          <h2 className="mt-8 text-sm font-medium">Transactions</h2>
+          <h2 className="text-sm font-medium">Transactions</h2>
           {wallets.length === 0 ? null : (
             <form
-              className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
+              className="mt-4 grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
               onSubmit={onSubmitTransaction}
             >
               <Field label="Wallet" htmlFor="wallet">
@@ -758,19 +649,16 @@ export function Home() {
                   ))}
                 </Select>
               </Field>
-              <div className="space-y-2">
-                <span className="text-sm font-medium" id="direction-label">
-                  Direction
-                </span>
+              <Field label="Direction" htmlFor="direction-out">
                 <div
                   role="group"
-                  aria-labelledby="direction-label"
                   className="border-input grid h-12 grid-cols-2 border lg:h-10"
                 >
                   <button
+                    id="direction-out"
                     type="button"
                     aria-pressed={direction === 'out'}
-                    className={`text-base lg:text-sm ${
+                    className={`h-full text-base lg:text-sm ${
                       direction === 'out'
                         ? 'bg-foreground text-background'
                         : 'bg-background'
@@ -782,7 +670,7 @@ export function Home() {
                   <button
                     type="button"
                     aria-pressed={direction === 'in'}
-                    className={`border-input border-l text-base lg:text-sm ${
+                    className={`border-input h-full border-l text-base lg:text-sm ${
                       direction === 'in'
                         ? 'bg-foreground text-background'
                         : 'bg-background'
@@ -792,7 +680,7 @@ export function Home() {
                     Money in
                   </button>
                 </div>
-              </div>
+              </Field>
               <Field label="Category" htmlFor="category">
                 <Input
                   id="category"
@@ -807,14 +695,6 @@ export function Home() {
                   ))}
                 </datalist>
               </Field>
-              <Field label="Payment method" htmlFor="payment-method">
-                <Input
-                  id="payment-method"
-                  value={paymentMethod}
-                  maxLength={40}
-                  onChange={(event) => setPaymentMethod(event.target.value)}
-                />
-              </Field>
               <Field label="Amount" htmlFor="amount">
                 <Input
                   id="amount"
@@ -828,6 +708,7 @@ export function Home() {
                   id="ts"
                   type="datetime-local"
                   value={ts}
+                  className="appearance-none"
                   onChange={(event) => setTs(event.target.value)}
                 />
               </Field>
@@ -869,13 +750,13 @@ export function Home() {
             </p>
           ) : (
             <>
-              <ul className="mt-6 md:hidden">
+              <ul className="mt-6 lg:hidden">
                 {transactions.map((transaction) => {
                   const amount = transactionAmount(transaction)
                   return (
                     <li
                       key={transaction.transactionId}
-                      className={`border-b py-3 ${
+                      className={`min-w-0 border-b py-3 ${
                         editingTransactionId === transaction.transactionId ||
                         menu?.transaction.transactionId ===
                           transaction.transactionId
@@ -892,14 +773,9 @@ export function Home() {
                       onPointerLeave={clearLongPress}
                       onPointerCancel={clearLongPress}
                     >
-                      <p className="flex items-baseline justify-between gap-8 text-sm">
-                        <span className="flex min-w-0 items-baseline gap-8">
-                          <span className="shrink-0 tabular-nums whitespace-nowrap">
-                            {formatTime(transaction.ts)}
-                          </span>
-                          <span className="min-w-0 truncate">
-                            {walletLabel(transaction)}
-                          </span>
+                      <p className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate tabular-nums">
+                          {formatTime(transaction.ts)}
                         </span>
                         <span
                           className={`shrink-0 text-right tabular-nums ${
@@ -910,14 +786,14 @@ export function Home() {
                           {transactionCurrency(transaction)}
                         </span>
                       </p>
-                      <p className="mt-1 text-sm">
+                      <p className="mt-1 truncate text-sm">
+                        {walletLabel(transaction)}
+                      </p>
+                      <p className="mt-1 text-sm break-words">
                         {transaction.category}
-                        {transaction.paymentMethod
-                          ? ` · ${transaction.paymentMethod}`
-                          : ''}
                       </p>
                       {transaction.remark ? (
-                        <p className="text-muted-foreground mt-1 text-sm">
+                        <p className="text-muted-foreground mt-1 text-sm break-words">
                           {transaction.remark}
                         </p>
                       ) : null}
@@ -925,7 +801,7 @@ export function Home() {
                   )
                 })}
               </ul>
-              <div className="mt-6 hidden overflow-x-auto md:block">
+              <div className="mt-6 hidden min-w-0 overflow-x-auto lg:block">
                 <table className="w-full table-fixed border-collapse text-left text-sm">
                   <thead className="text-muted-foreground border-b text-xs uppercase">
                     <tr>
@@ -937,9 +813,6 @@ export function Home() {
                       </th>
                       <th className="w-36 py-2 pr-2 text-left font-medium">
                         Category
-                      </th>
-                      <th className="w-32 py-2 pr-2 text-left font-medium">
-                        Method
                       </th>
                       <th className="w-52 py-2 pr-16 text-right font-medium">
                         Amount
@@ -984,11 +857,6 @@ export function Home() {
                             className={`w-36 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
                           >
                             {transaction.category}
-                          </td>
-                          <td
-                            className={`w-32 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
-                          >
-                            {transaction.paymentMethod}
                           </td>
                           <td
                             className={`w-52 py-3 pr-16 text-right tabular-nums ${

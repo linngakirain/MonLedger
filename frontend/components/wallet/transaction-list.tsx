@@ -102,7 +102,7 @@ export function TransactionList({
 
   return (
     <>
-      <ul className="mt-6 md:hidden">
+      <ul className="mt-6 lg:hidden">
         {transactions.map((transaction) => {
           const lineAmount = transactionAmount(transaction)
           const selected =
@@ -126,12 +126,7 @@ export function TransactionList({
                   {formatMoney(lineAmount)}
                 </span>
               </p>
-              <p className="mt-1 text-sm">
-                {transaction.category}
-                {transaction.paymentMethod
-                  ? ` · ${transaction.paymentMethod}`
-                  : ''}
-              </p>
+              <p className="mt-1 text-sm break-words">{transaction.category}</p>
               {transaction.remark ? (
                 <p className="text-muted-foreground mt-1 text-sm">
                   {transaction.remark}
@@ -141,7 +136,7 @@ export function TransactionList({
           )
         })}
       </ul>
-      <div className="mt-6 hidden overflow-x-auto md:block">
+      <div className="mt-6 hidden min-w-0 overflow-x-auto lg:block">
         <table className="w-full table-fixed border-collapse text-left text-sm">
           <thead className="text-muted-foreground border-b text-xs uppercase">
             <tr>
@@ -149,7 +144,6 @@ export function TransactionList({
               <th className="w-[22%] py-2 pr-4 text-left font-medium">
                 Category
               </th>
-              <th className="w-32 py-2 pr-2 text-left font-medium">Method</th>
               <th className="w-52 py-2 pr-16 text-right font-medium">Amount</th>
               <th className="py-2 pl-8 text-left font-medium">Remark</th>
             </tr>
@@ -175,11 +169,6 @@ export function TransactionList({
                     className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
                   >
                     {transaction.category}
-                  </td>
-                  <td
-                    className={`w-32 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
-                  >
-                    {transaction.paymentMethod}
                   </td>
                   <td
                     className={`w-52 py-3 pr-16 text-right tabular-nums ${

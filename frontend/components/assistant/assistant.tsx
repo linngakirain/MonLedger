@@ -107,7 +107,7 @@ export function Assistant() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <main className="flex min-h-dvh flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <AccountHeader
         username={username}
         submitting={submitting}

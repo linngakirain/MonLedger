@@ -34,7 +34,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     debit NUMERIC(14, 2) NOT NULL,
     credit NUMERIC(14, 2) NOT NULL,
     category TEXT NOT NULL CHECK (char_length(category) BETWEEN 1 AND 40),
-    payment_method TEXT NOT NULL CHECK (char_length(payment_method) BETWEEN 1 AND 40),
     remark TEXT NOT NULL DEFAULT '' CHECK (char_length(remark) <= 80),
     CHECK (debit >= 0 AND credit >= 0),
     CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0))
