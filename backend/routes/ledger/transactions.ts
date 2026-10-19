@@ -158,6 +158,20 @@ async function insertPosting(
   }
 }
 
+function parseWalletQuery(value: unknown) {
+  if (value == null) {
+    return null
+  }
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+    return undefined
+  }
+  const walletId = Number(value)
+  if (!Number.isSafeInteger(walletId) || walletId < 1) {
+    return undefined
+  }
+  return walletId
+}
+
 export async function listTransactions(
   req: ValidatedRequest<unknown>,
   res: Response,
@@ -166,14 +180,29 @@ export async function listTransactions(
     return reject(res)
   }
 
+  const walletId = parseWalletQuery(req.query.walletId)
+  if (walletId === undefined) {
+    return res.sendStatus(StatusCode.BadRequest)
+  }
+  if (walletId != null) {
+    const wallet = await req.app.locals.db.query(
+      'SELECT wallet_id FROM wallets WHERE wallet_id = $1 AND user_id = $2',
+      [walletId, req.user.userId],
+    )
+    if (wallet.rowCount !== 1) {
+      return res.sendStatus(StatusCode.NotFound)
+    }
+  }
+
   const rows = await req.app.locals.db.query(
     `SELECT t.transaction_id, t.entry_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.remark
      FROM transactions t
      JOIN wallets w ON w.wallet_id = t.wallet_id
      WHERE t.user_id = $1
+       AND ($2::integer IS NULL OR t.wallet_id = $2)
      ORDER BY t.ts DESC, t.transaction_id DESC
-     LIMIT 50`,
-    [req.user.userId],
+     LIMIT CASE WHEN $2::integer IS NULL THEN 50 ELSE NULL END`,
+    [req.user.userId, walletId],
   )
 
   const transactions: Transaction[] = rows.rows.map((row) => ({

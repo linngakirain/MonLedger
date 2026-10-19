@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type SubmitEvent,
 } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
 import { Button } from '@/components/ui/button'
@@ -391,14 +392,18 @@ export function Home() {
           ) : (
             <ul className="mt-3">
               {wallets.map((wallet) => (
-                <li
-                  key={wallet.walletId}
-                  className="flex items-baseline justify-between gap-3 border-b py-3"
-                >
-                  <span className="text-sm">{wallet.name}</span>
-                  <span className="shrink-0 text-right text-sm tabular-nums">
-                    {formatMoney(wallet.balance)}
-                  </span>
+                <li key={wallet.walletId} className="border-b">
+                  <Link
+                    href={`/wallets/${wallet.walletId}`}
+                    className="flex min-h-11 items-baseline justify-between gap-3 py-3"
+                  >
+                    <span className="text-sm underline-offset-4 hover:underline">
+                      {wallet.name}
+                    </span>
+                    <span className="shrink-0 text-right text-sm tabular-nums">
+                      {formatMoney(wallet.balance)}
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>

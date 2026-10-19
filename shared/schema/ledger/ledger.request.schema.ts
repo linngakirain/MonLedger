@@ -5,6 +5,10 @@ export const WalletPostSchema = z.object({
   name: z.string().trim().min(1).max(40),
 })
 
+export const WalletPatchSchema = WalletPostSchema.extend({
+  walletId: z.coerce.number().int().positive(),
+})
+
 export const EntryParamsSchema = z.object({
   entryId: z.string().regex(/^\d+$/),
 })
@@ -19,4 +23,5 @@ export const TransactionPostSchema = z.object({
 })
 
 export type WalletPost = z.infer<typeof WalletPostSchema>
+export type WalletPatch = z.infer<typeof WalletPatchSchema>
 export type TransactionPost = z.infer<typeof TransactionPostSchema>

@@ -1,6 +1,7 @@
 import {
   EntryParamsSchema,
   TransactionPostSchema,
+  WalletPatchSchema,
   WalletPostSchema,
 } from '@monledger/shared/schema/index'
 import { Router } from 'express'
@@ -13,7 +14,12 @@ import {
   listTransactions,
   updateTransaction,
 } from './transactions.ts'
-import { createWallet, listWallets } from './wallets.ts'
+import {
+  createWallet,
+  deleteWallet,
+  listWallets,
+  renameWallet,
+} from './wallets.ts'
 
 export const router = Router()
 
@@ -24,6 +30,13 @@ router.post(
   requireBody(WalletPostSchema),
   createWallet,
 )
+router.patch(
+  '/wallets',
+  requireRoleMinimum('basic'),
+  requireBody(WalletPatchSchema),
+  renameWallet,
+)
+router.delete('/wallets', requireRoleMinimum('basic'), deleteWallet)
 
 router.get('/transactions', requireRoleMinimum('basic'), listTransactions)
 router.post(
