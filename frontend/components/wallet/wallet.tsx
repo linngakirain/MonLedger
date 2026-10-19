@@ -1,13 +1,6 @@
 'use client'
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type PointerEvent,
-  type SubmitEvent,
-} from 'react'
+import { useEffect, useState, type SubmitEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
@@ -16,7 +9,11 @@ import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { apiUrl } from '@/lib/api'
-import { formatMoney, formatTime, transactionAmount } from '@/lib/format'
+import { formatMoney, transactionAmount } from '@/lib/format'
+import { CategoryChart } from '@/components/wallet/category-chart'
+import { monthTrend, summarizeMonth } from '@/components/wallet/month'
+import { MonthTrend } from '@/components/wallet/month-trend'
+import { TransactionList } from '@/components/wallet/transaction-list'
 
 function toInputTime(ts: string) {
   if (!/^\d{12}$/.test(ts)) {
@@ -34,6 +31,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [draftName, setDraftName] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [month, setMonth] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
@@ -45,29 +43,6 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [editingTransactionId, setEditingTransactionId] = useState<
     number | null
   >(null)
-  const [menu, setMenu] = useState<{
-    x: number
-    y: number
-    transaction: Transaction
-  } | null>(null)
-  const longPressTimer = useRef<number | null>(null)
-
-  function openMenu(transaction: Transaction, x: number, y: number) {
-    const width = 160
-    const height = 96
-    setMenu({
-      transaction,
-      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
-      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
-    })
-  }
-
-  function clearLongPress() {
-    if (longPressTimer.current != null) {
-      window.clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
-    }
-  }
 
   async function loadWallet() {
     if (!/^\d+$/.test(walletId)) {
@@ -105,31 +80,9 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   }
 
   useEffect(() => {
-    if (menu == null) {
-      return
-    }
-    function close() {
-      setMenu(null)
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setMenu(null)
-      }
-    }
-    window.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', close, true)
-    return () => {
-      window.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', close, true)
-    }
-  }, [menu])
-
-  useEffect(() => {
-    return () => {
-      clearLongPress()
-    }
+    const now = new Date()
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    setMonth(local.toISOString().slice(0, 7))
   }, [])
 
   useEffect(() => {
@@ -352,6 +305,9 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     }
   }
 
+  const summary = summarizeMonth(transactions, month)
+  const history = monthTrend(transactions, month)
+
   if (!ready) {
     return (
       <main className="text-muted-foreground flex min-h-dvh items-center justify-center text-sm">
@@ -397,7 +353,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
           <>
             {renaming ? (
               <form
-                className="mt-4 flex flex-wrap items-center gap-3"
+                className="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center"
                 onSubmit={onRename}
               >
                 <Input
@@ -406,12 +362,12 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   value={draftName}
                   maxLength={40}
                   autoFocus
-                  className="h-11 w-56 text-sm font-medium lg:h-9"
+                  className="h-11 w-full text-sm font-medium sm:w-56 lg:h-9"
                   onChange={(event) => setDraftName(event.target.value)}
                 />
                 <Button
                   type="submit"
-                  className="h-11 text-base lg:h-9 lg:text-sm"
+                  className="h-11 w-full text-base sm:w-auto lg:h-9 lg:text-sm"
                   disabled={submitting}
                 >
                   Save
@@ -430,8 +386,10 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                 </button>
               </form>
             ) : (
-              <div className="mt-4 flex items-center gap-1">
-                <h1 className="text-sm font-medium">{wallet.name}</h1>
+              <div className="mt-4 flex flex-wrap items-center gap-1">
+                <h1 className="max-w-full min-w-0 truncate text-sm font-medium">
+                  {wallet.name}
+                </h1>
                 <button
                   type="button"
                   aria-label="Rename wallet"
@@ -465,9 +423,47 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                 ) : null}
               </div>
             )}
-            <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+            <p className="mt-1 text-3xl font-semibold tracking-tight break-all tabular-nums sm:break-normal">
               {formatMoney(wallet.balance)}
             </p>
+            <MonthTrend
+              trend={history.trend}
+              largestMonth={history.largestMonth}
+              month={month}
+              onSelect={setMonth}
+            />
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <h2 className="text-sm font-medium">Month</h2>
+              <Input
+                type="month"
+                aria-label="Month"
+                value={month}
+                className="w-full sm:w-44"
+                onChange={(event) => setMonth(event.target.value)}
+              />
+            </div>
+            <dl className="mt-3 grid max-w-md grid-cols-2">
+              <div className="min-w-0 border-b py-3 pr-4">
+                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                  In
+                </dt>
+                <dd className="mt-1 text-sm tabular-nums">
+                  {formatMoney(summary.moneyIn)}
+                </dd>
+              </div>
+              <div className="min-w-0 border-b py-3">
+                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                  Out
+                </dt>
+                <dd className="text-destructive mt-1 text-sm tabular-nums">
+                  {formatMoney(-summary.moneyOut)}
+                </dd>
+              </div>
+            </dl>
+            <CategoryChart
+              categories={summary.categories}
+              largestCategory={summary.largestCategory}
+            />
             <FormError message={formError} className="mt-4" />
             {editingId == null ? null : (
               <form
@@ -560,182 +556,20 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                 </div>
               </form>
             )}
-            {transactions.length === 0 ? (
-              <p className="text-muted-foreground mt-6 text-sm">
-                No transactions yet.
-              </p>
-            ) : (
-              <>
-                <ul className="mt-6 md:hidden">
-                  {transactions.map((transaction) => {
-                    const lineAmount = transactionAmount(transaction)
-                    const selected =
-                      editingTransactionId === transaction.transactionId ||
-                      menu?.transaction.transactionId ===
-                        transaction.transactionId
-                    return (
-                      <li
-                        key={transaction.transactionId}
-                        className={`border-b py-3 ${selected ? 'bg-muted' : ''}`}
-                        onContextMenu={(event: MouseEvent<HTMLElement>) => {
-                          event.preventDefault()
-                          openMenu(transaction, event.clientX, event.clientY)
-                        }}
-                        onPointerDown={(event: PointerEvent<HTMLElement>) => {
-                          if (event.pointerType === 'mouse') {
-                            return
-                          }
-                          clearLongPress()
-                          const x = event.clientX
-                          const y = event.clientY
-                          longPressTimer.current = window.setTimeout(() => {
-                            openMenu(transaction, x, y)
-                          }, 500)
-                        }}
-                        onPointerUp={clearLongPress}
-                        onPointerLeave={clearLongPress}
-                        onPointerCancel={clearLongPress}
-                      >
-                        <p className="flex items-baseline justify-between gap-8 text-sm">
-                          <span className="shrink-0 tabular-nums whitespace-nowrap">
-                            {formatTime(transaction.ts)}
-                          </span>
-                          <span
-                            className={`shrink-0 text-right tabular-nums ${
-                              lineAmount < 0 ? 'text-destructive' : ''
-                            }`}
-                          >
-                            {formatMoney(lineAmount)}
-                          </span>
-                        </p>
-                        <p className="mt-1 text-sm">{transaction.category}</p>
-                        {transaction.remark ? (
-                          <p className="text-muted-foreground mt-1 text-sm">
-                            {transaction.remark}
-                          </p>
-                        ) : null}
-                      </li>
-                    )
-                  })}
-                </ul>
-                <div className="mt-6 hidden overflow-x-auto md:block">
-                  <table className="w-full table-fixed border-collapse text-left text-sm">
-                    <thead className="text-muted-foreground border-b text-xs uppercase">
-                      <tr>
-                        <th className="w-[28%] py-2 pr-4 text-left font-medium">
-                          Time
-                        </th>
-                        <th className="w-[22%] py-2 pr-4 text-left font-medium">
-                          Category
-                        </th>
-                        <th className="w-52 py-2 pr-16 text-right font-medium">
-                          Amount
-                        </th>
-                        <th className="py-2 pl-8 text-left font-medium">
-                          Remark
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {transactions.map((transaction) => {
-                        const lineAmount = transactionAmount(transaction)
-                        const selected =
-                          editingTransactionId === transaction.transactionId ||
-                          menu?.transaction.transactionId ===
-                            transaction.transactionId
-                        return (
-                          <tr
-                            key={transaction.transactionId}
-                            className="border-b"
-                            onContextMenu={(event) => {
-                              event.preventDefault()
-                              openMenu(
-                                transaction,
-                                event.clientX,
-                                event.clientY,
-                              )
-                            }}
-                            onPointerDown={(event) => {
-                              if (event.pointerType === 'mouse') {
-                                return
-                              }
-                              clearLongPress()
-                              const x = event.clientX
-                              const y = event.clientY
-                              longPressTimer.current = window.setTimeout(() => {
-                                openMenu(transaction, x, y)
-                              }, 500)
-                            }}
-                            onPointerUp={clearLongPress}
-                            onPointerLeave={clearLongPress}
-                            onPointerCancel={clearLongPress}
-                          >
-                            <td
-                              className={`py-3 pr-4 text-left tabular-nums ${selected ? 'bg-muted' : ''}`}
-                            >
-                              {formatTime(transaction.ts)}
-                            </td>
-                            <td
-                              className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
-                            >
-                              {transaction.category}
-                            </td>
-                            <td
-                              className={`w-52 py-3 pr-16 text-right tabular-nums ${
-                                selected ? 'bg-muted' : ''
-                              } ${lineAmount < 0 ? 'text-destructive' : ''}`}
-                            >
-                              {formatMoney(lineAmount)}
-                            </td>
-                            <td
-                              className={`truncate py-3 pl-8 text-left ${selected ? 'bg-muted' : ''}`}
-                            >
-                              {transaction.remark}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
+            <TransactionList
+              transactions={summary.monthTransactions}
+              emptyLabel={
+                transactions.length === 0
+                  ? 'No transactions yet.'
+                  : 'No transactions this month.'
+              }
+              editingTransactionId={editingTransactionId}
+              onEdit={beginEdit}
+              onDelete={onDelete}
+            />
           </>
         )}
       </section>
-      {menu == null ? null : (
-        <div
-          role="menu"
-          className="bg-background fixed z-50 min-w-40 border py-1 shadow-md"
-          style={{ left: menu.x, top: menu.y }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.preventDefault()}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            className="hover:bg-muted block min-h-11 w-full px-3 text-left text-sm"
-            onClick={() => {
-              beginEdit(menu.transaction)
-              setMenu(null)
-            }}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="text-destructive hover:bg-muted block min-h-11 w-full px-3 text-left text-sm"
-            onClick={() => {
-              const entryId = menu.transaction.entryId
-              setMenu(null)
-              void onDelete(entryId)
-            }}
-          >
-            Delete
-          </button>
-        </div>
-      )}
     </main>
   )
 }
