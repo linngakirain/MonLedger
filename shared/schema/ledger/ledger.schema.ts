@@ -6,6 +6,8 @@ export const WalletSchema = z.object({
   walletId: z.number().int().positive(),
   name: z.string(),
   balance: z.number(),
+  currency: z.string(),
+  displayBalance: z.number().nullable(),
 })
 
 export const GoalSchema = z.object({
@@ -20,11 +22,13 @@ export const GoalSchema = z.object({
 export const TransactionSchema = z.object({
   transactionId: z.number().int().positive(),
   entryId: z.number().int().positive(),
+  walletId: z.number().int().positive(),
   ts: z.string(),
   account: z.string(),
   debit: z.number(),
   credit: z.number(),
   category: z.string(),
+  paymentMethod: z.string(),
   remark: z.string(),
 })
 

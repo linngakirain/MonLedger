@@ -9,6 +9,7 @@ import { StatusCode } from '@monledger/shared/types/statusCode'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { toAmount } from '#src/utils/money/toAmount'
+import { saveCategory } from './categories.ts'
 
 function money(value: unknown) {
   return Math.round(Number(value) * 100) / 100
@@ -131,6 +132,7 @@ async function insertPosting(
   entryId: number,
   ts: string,
   category: string,
+  paymentMethod: string,
   remark: string,
   lines: {
     account: string
@@ -141,8 +143,8 @@ async function insertPosting(
 ) {
   for (const line of lines) {
     await client.query(
-      `INSERT INTO transactions(entry_id, user_id, wallet_id, ts, account, debit, credit, category, remark)
-       VALUES ($1, $2, $3, $4::timestamp, $5, $6, $7, $8, $9)`,
+      `INSERT INTO transactions(entry_id, user_id, wallet_id, ts, account, debit, credit, category, payment_method, remark)
+       VALUES ($1, $2, $3, $4::timestamp, $5, $6, $7, $8, $9, $10)`,
       [
         entryId,
         userId,
@@ -152,6 +154,7 @@ async function insertPosting(
         line.debit,
         line.credit,
         category,
+        paymentMethod,
         remark,
       ],
     )
@@ -210,7 +213,7 @@ export async function listTransactions(
   }
 
   const rows = await req.app.locals.db.query(
-    `SELECT t.transaction_id, t.entry_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.remark
+    `SELECT t.transaction_id, t.entry_id, t.wallet_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.payment_method, t.remark
      FROM transactions t
      JOIN wallets w ON w.wallet_id = t.wallet_id
      WHERE t.user_id = $1
@@ -223,11 +226,13 @@ export async function listTransactions(
   const transactions: Transaction[] = rows.rows.map((row) => ({
     transactionId: Number(row.transaction_id),
     entryId: Number(row.entry_id),
+    walletId: Number(row.wallet_id),
     ts: row.ts,
     account: row.account,
     debit: money(row.debit),
     credit: money(row.credit),
     category: row.category,
+    paymentMethod: row.payment_method,
     remark: row.remark,
   }))
   res.json(transactions)
@@ -256,12 +261,14 @@ export async function createTransaction(
     const entry = await client.query(
       `SELECT nextval('transaction_entry_id_seq') AS entry_id`,
     )
+    await saveCategory(client, userId, req.body.category)
     await insertPosting(
       client,
       userId,
       Number(entry.rows[0].entry_id),
       ts,
       req.body.category,
+      req.body.paymentMethod,
       req.body.remark,
       postingLines(
         req.body.direction,
@@ -318,6 +325,7 @@ export async function updateTransaction(
     if (name == null) {
       throw new RequestStatus(StatusCode.BadRequest)
     }
+    await saveCategory(client, userId, req.body.category)
 
     const lines = postingLines(
       req.body.direction,
@@ -333,8 +341,8 @@ export async function updateTransaction(
     for (const row of posted) {
       await client.query(
         `UPDATE transactions
-         SET wallet_id = $1, ts = $2::timestamp, account = $3, debit = $4, credit = $5, category = $6, remark = $7
-         WHERE transaction_id = $8 AND user_id = $9`,
+         SET wallet_id = $1, ts = $2::timestamp, account = $3, debit = $4, credit = $5, category = $6, payment_method = $7, remark = $8
+         WHERE transaction_id = $9 AND user_id = $10`,
         [
           row.line.walletId,
           ts,
@@ -342,6 +350,7 @@ export async function updateTransaction(
           row.line.debit,
           row.line.credit,
           req.body.category,
+          req.body.paymentMethod,
           req.body.remark,
           row.transactionId,
           userId,

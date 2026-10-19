@@ -15,6 +15,8 @@ export const envSchema = z.object({
 
   APP_KEY_PATH: z.string().optional(),
   APP_CERT_PATH: z.string().optional(),
+
+  FX_URL: z.string().url().default('https://api.frankfurter.dev/v1/latest'),
 })
 
 export type Env = z.infer<typeof envSchema>

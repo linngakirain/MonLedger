@@ -126,7 +126,12 @@ export function TransactionList({
                   {formatMoney(lineAmount)}
                 </span>
               </p>
-              <p className="mt-1 text-sm">{transaction.category}</p>
+              <p className="mt-1 text-sm">
+                {transaction.category}
+                {transaction.paymentMethod
+                  ? ` · ${transaction.paymentMethod}`
+                  : ''}
+              </p>
               {transaction.remark ? (
                 <p className="text-muted-foreground mt-1 text-sm">
                   {transaction.remark}
@@ -144,6 +149,7 @@ export function TransactionList({
               <th className="w-[22%] py-2 pr-4 text-left font-medium">
                 Category
               </th>
+              <th className="w-32 py-2 pr-2 text-left font-medium">Method</th>
               <th className="w-52 py-2 pr-16 text-right font-medium">Amount</th>
               <th className="py-2 pl-8 text-left font-medium">Remark</th>
             </tr>
@@ -169,6 +175,11 @@ export function TransactionList({
                     className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
                   >
                     {transaction.category}
+                  </td>
+                  <td
+                    className={`w-32 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
+                  >
+                    {transaction.paymentMethod}
                   </td>
                   <td
                     className={`w-52 py-3 pr-16 text-right tabular-nums ${

@@ -3,6 +3,7 @@ import {
   GoalPatchSchema,
   GoalPostSchema,
   TransactionPostSchema,
+  RateConvertSchema,
   WalletPatchSchema,
   WalletPostSchema,
 } from '@monledger/shared/schema/index'
@@ -16,6 +17,8 @@ import {
   listTransactions,
   updateTransaction,
 } from './transactions.ts'
+import { listCategories } from './categories.ts'
+import { convertRates } from './rates.ts'
 import { createGoal, deleteGoal, listGoals, updateGoal } from './goals.ts'
 import {
   createWallet,
@@ -27,6 +30,13 @@ import {
 export const router = Router()
 
 router.get('/wallets', requireRoleMinimum('basic'), listWallets)
+router.get('/categories', requireRoleMinimum('basic'), listCategories)
+router.post(
+  '/rates',
+  requireRoleMinimum('basic'),
+  requireBody(RateConvertSchema),
+  convertRates,
+)
 router.post(
   '/wallets',
   requireRoleMinimum('basic'),
