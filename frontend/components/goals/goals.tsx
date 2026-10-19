@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
 import { goalProgress } from '@/components/goals/progress'
 
@@ -52,9 +52,9 @@ export function Goals() {
   async function loadGoals() {
     const [goalResponse, transactionResponse, walletResponse] =
       await Promise.all([
-        fetch(apiUrl('/goals/records'), { credentials: 'include' }),
-        fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
-        fetch(apiUrl('/wallets'), { credentials: 'include' }),
+        apiFetch('/goals/records', { credentials: 'include' }),
+        apiFetch('/transactions?all=1', { credentials: 'include' }),
+        apiFetch('/wallets', { credentials: 'include' }),
       ])
     if (
       goalResponse.status === 403 ||
@@ -77,7 +77,7 @@ export function Goals() {
     let cancelled = false
     async function loadSession() {
       try {
-        const response = await fetch(apiUrl('/auth/session'), {
+        const response = await apiFetch('/auth/session', {
           credentials: 'include',
         })
         if (!response.ok) {
@@ -157,7 +157,7 @@ export function Goals() {
           let amounts: (number | null)[] = []
           let failed = false
           for (let start = 0; start < items.length; start += 5000) {
-            const response = await fetch(apiUrl('/rates'), {
+            const response = await apiFetch('/rates', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
@@ -275,7 +275,7 @@ export function Goals() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/goals/records'), {
+      const response = await apiFetch('/goals/records', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -344,7 +344,7 @@ export function Goals() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/goals/records'), {
+      const response = await apiFetch('/goals/records', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -384,7 +384,7 @@ export function Goals() {
     setFormError('')
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl(`/goals/records?goalId=${goalId}`), {
+      const response = await apiFetch(`/goals/records?goalId=${goalId}`, {
         method: 'DELETE',
         credentials: 'include',
       })

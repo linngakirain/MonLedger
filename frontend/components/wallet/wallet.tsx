@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
 import { MonthPanel, monthTransactions } from '@/components/wallet/month-panel'
 import { TransactionList } from '@/components/wallet/transaction-list'
@@ -53,8 +53,8 @@ export function WalletHistory({ walletId }: { walletId: string }) {
       return
     }
     const [walletResponse, transactionResponse] = await Promise.all([
-      fetch(apiUrl('/wallets'), { credentials: 'include' }),
-      fetch(apiUrl(`/transactions?walletId=${walletId}`), {
+      apiFetch('/wallets', { credentials: 'include' }),
+      apiFetch(`/transactions?walletId=${walletId}`, {
         credentials: 'include',
       }),
     ])
@@ -93,7 +93,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     let cancelled = false
     async function loadSession() {
       try {
-        const response = await fetch(apiUrl('/auth/session'), {
+        const response = await apiFetch('/auth/session', {
           credentials: 'include',
         })
         if (!response.ok) {
@@ -163,7 +163,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl(`/transactions/${editingId}`), {
+      const response = await apiFetch(`/transactions/${editingId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -205,7 +205,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setFormError('')
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl(`/transactions/${entryId}`), {
+      const response = await apiFetch(`/transactions/${entryId}`, {
         method: 'DELETE',
         credentials: 'include',
       })
@@ -243,7 +243,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/wallets'), {
+      const response = await apiFetch('/wallets', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -289,7 +289,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setFormError('')
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl(`/wallets?walletId=${walletId}`), {
+      const response = await apiFetch(`/wallets?walletId=${walletId}`, {
         method: 'DELETE',
         credentials: 'include',
       })

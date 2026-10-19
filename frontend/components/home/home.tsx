@@ -18,7 +18,7 @@ import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 import { MonthPanel } from '@/components/wallet/month-panel'
 import { formatMoney, formatTime, transactionAmount } from '@/lib/format'
 
@@ -118,9 +118,9 @@ export function Home() {
   async function loadLedger() {
     const [walletResponse, transactionResponse, categoryResponse] =
       await Promise.all([
-        fetch(apiUrl('/wallets'), { credentials: 'include' }),
-        fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
-        fetch(apiUrl('/categories'), { credentials: 'include' }),
+        apiFetch('/wallets', { credentials: 'include' }),
+        apiFetch('/transactions?all=1', { credentials: 'include' }),
+        apiFetch('/categories', { credentials: 'include' }),
       ])
     if (
       walletResponse.status === 403 ||
@@ -210,7 +210,7 @@ export function Home() {
       try {
         let amounts: (number | null)[] = []
         for (let start = 0; start < items.length; start += 5000) {
-          const response = await fetch(apiUrl('/rates'), {
+          const response = await apiFetch('/rates', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
@@ -277,7 +277,7 @@ export function Home() {
     let cancelled = false
     async function loadSession() {
       try {
-        const response = await fetch(apiUrl('/auth/session'), {
+        const response = await apiFetch('/auth/session', {
           credentials: 'include',
         })
         if (!response.ok) {
@@ -338,7 +338,7 @@ export function Home() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/wallets'), {
+      const response = await apiFetch('/wallets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -407,10 +407,8 @@ export function Home() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(
-        apiUrl(
-          editingId == null ? '/transactions' : `/transactions/${editingId}`,
-        ),
+      const response = await apiFetch(
+        editingId == null ? '/transactions' : `/transactions/${editingId}`,
         {
           method: editingId == null ? 'POST' : 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -458,7 +456,7 @@ export function Home() {
     setFormError('')
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl(`/transactions/${entryId}`), {
+      const response = await apiFetch(`/transactions/${entryId}`, {
         method: 'DELETE',
         credentials: 'include',
       })
@@ -546,7 +544,7 @@ export function Home() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/auth/currency'), {
+      const response = await apiFetch('/auth/currency', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

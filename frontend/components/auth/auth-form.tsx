@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 
 type Mode = 'login' | 'signup'
 
@@ -80,7 +80,7 @@ export function AuthForm() {
     setSubmitting(true)
     try {
       if (mode === 'signup') {
-        const response = await fetch(apiUrl('/auth/signup'), {
+        const response = await apiFetch('/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -122,7 +122,7 @@ export function AuthForm() {
 
   useEffect(() => {
     let cancelled = false
-    fetch(apiUrl('/auth/session'), { credentials: 'include' })
+    apiFetch('/auth/session', { credentials: 'include' })
       .then((response) => {
         if (response.ok && !cancelled) {
           router.replace('/home')
