@@ -97,9 +97,7 @@ export function TransactionList({
   }, [])
 
   if (transactions.length === 0) {
-    return (
-      <p className="text-muted-foreground mt-6 text-sm">{emptyLabel}</p>
-    )
+    return <p className="text-muted-foreground mt-6 text-sm">{emptyLabel}</p>
   }
 
   return (
@@ -146,9 +144,7 @@ export function TransactionList({
               <th className="w-[22%] py-2 pr-4 text-left font-medium">
                 Category
               </th>
-              <th className="w-52 py-2 pr-16 text-right font-medium">
-                Amount
-              </th>
+              <th className="w-52 py-2 pr-16 text-right font-medium">Amount</th>
               <th className="py-2 pl-8 text-left font-medium">Remark</th>
             </tr>
           </thead>

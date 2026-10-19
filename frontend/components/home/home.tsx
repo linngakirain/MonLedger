@@ -17,6 +17,7 @@ import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiUrl } from '@/lib/api'
+import { MonthPanel } from '@/components/wallet/month-panel'
 import { formatMoney, formatTime, transactionAmount } from '@/lib/format'
 
 function nowLocal() {
@@ -37,7 +38,8 @@ export function Home() {
   const [ready, setReady] = useState(false)
   const [username, setUsername] = useState('')
   const [wallets, setWallets] = useState<Wallet[]>([])
-  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [ledger, setLedger] = useState<Transaction[]>([])
+  const [month, setMonth] = useState('')
   const [walletName, setWalletName] = useState('')
   const [walletId, setWalletId] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
@@ -101,7 +103,7 @@ export function Home() {
   async function loadLedger() {
     const [walletResponse, transactionResponse] = await Promise.all([
       fetch(apiUrl('/wallets'), { credentials: 'include' }),
-      fetch(apiUrl('/transactions'), { credentials: 'include' }),
+      fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
     ])
     if (walletResponse.status === 403 || transactionResponse.status === 403) {
       router.replace('/')
@@ -113,7 +115,7 @@ export function Home() {
     }
     const nextWallets = (await walletResponse.json()) as Wallet[]
     setWallets(nextWallets)
-    setTransactions((await transactionResponse.json()) as Transaction[])
+    setLedger((await transactionResponse.json()) as Transaction[])
     setWalletId((current) => current || String(nextWallets[0]?.walletId ?? ''))
   }
 
@@ -143,6 +145,12 @@ export function Home() {
     return () => {
       clearLongPress()
     }
+  }, [])
+
+  useEffect(() => {
+    const now = new Date()
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    setMonth(local.toISOString().slice(0, 7))
   }, [])
 
   useEffect(() => {
@@ -345,6 +353,7 @@ export function Home() {
   }
 
   const balance = wallets.reduce((sum, wallet) => sum + wallet.balance, 0)
+  const transactions = ledger.slice(0, 50)
 
   if (!ready) {
     return (
@@ -429,7 +438,8 @@ export function Home() {
         </aside>
 
         <section className="min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          <h2 className="text-sm font-medium">Transactions</h2>
+          <MonthPanel transactions={ledger} month={month} onMonth={setMonth} />
+          <h2 className="mt-8 text-sm font-medium">Transactions</h2>
           {wallets.length === 0 ? null : (
             <form
               className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"

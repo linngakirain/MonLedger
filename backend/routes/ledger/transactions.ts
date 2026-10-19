@@ -172,6 +172,16 @@ function parseWalletQuery(value: unknown) {
   return walletId
 }
 
+function parseAllQuery(value: unknown) {
+  if (value == null) {
+    return false
+  }
+  if (value === '1') {
+    return true
+  }
+  return undefined
+}
+
 export async function listTransactions(
   req: ValidatedRequest<unknown>,
   res: Response,
@@ -181,7 +191,12 @@ export async function listTransactions(
   }
 
   const walletId = parseWalletQuery(req.query.walletId)
-  if (walletId === undefined) {
+  const all = parseAllQuery(req.query.all)
+  if (
+    walletId === undefined ||
+    all === undefined ||
+    (all && walletId != null)
+  ) {
     return res.sendStatus(StatusCode.BadRequest)
   }
   if (walletId != null) {
@@ -201,8 +216,8 @@ export async function listTransactions(
      WHERE t.user_id = $1
        AND ($2::integer IS NULL OR t.wallet_id = $2)
      ORDER BY t.ts DESC, t.transaction_id DESC
-     LIMIT CASE WHEN $2::integer IS NULL THEN 50 ELSE NULL END`,
-    [req.user.userId, walletId],
+     LIMIT CASE WHEN $2::integer IS NULL AND $3 = false THEN 50 ELSE NULL END`,
+    [req.user.userId, walletId, all],
   )
 
   const transactions: Transaction[] = rows.rows.map((row) => ({
