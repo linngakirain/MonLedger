@@ -1,10 +1,10 @@
 const averageMonthDays = 30.4375
 
-function roundMoney(amount: number) {
+export function roundMoney(amount: number) {
   return Math.round(amount * 100) / 100
 }
 
-function dayNumber(value: string) {
+export function dayNumber(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (match == null) {
     return null
@@ -23,10 +23,18 @@ function dayNumber(value: string) {
   return Math.round(date.getTime() / 86_400_000)
 }
 
+export function paceForPeriod(amount: number, days: number) {
+  if (days <= 0) {
+    return 0
+  }
+  return roundMoney((amount * averageMonthDays) / days)
+}
+
 export function goalProgress(
   goal: { target: number; createdAt: string; completion: string },
   transactions: { ts: string; debit: number; credit: number }[],
   today: string,
+  assumption?: { monthly?: number },
 ) {
   const start = goal.createdAt.replaceAll('-', '')
   let income = 0
@@ -69,7 +77,11 @@ export function goalProgress(
     requiredMonthly = roundMoney(
       (goal.target - saved) / (daysLeft / averageMonthDays),
     )
-    projected = roundMoney(saved + dailyNet * daysLeft)
+    const pace =
+      assumption?.monthly != null && Number.isFinite(assumption.monthly)
+        ? assumption.monthly / averageMonthDays
+        : dailyNet
+    projected = roundMoney(saved + pace * daysLeft)
   }
   // FIXME
   const likelihood = reached
@@ -87,5 +99,7 @@ export function goalProgress(
     likelihood,
     deadlinePassed,
     reached,
+    elapsedDays,
+    daysLeft,
   }
 }

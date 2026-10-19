@@ -5,6 +5,7 @@ import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { reject } from '#src/middlewares/reject'
 import { isUniqueViolation } from '#src/utils/database/postgresError'
 import { toAmount } from '#src/utils/money/toAmount'
+import { dayNumber } from '../../../shared/ledger/goalProgress.ts'
 
 function parseGoalQuery(value: unknown) {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) {
@@ -18,21 +19,7 @@ function parseGoalQuery(value: unknown) {
 }
 
 function parseDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return null
-  }
-  const year = Number(value.slice(0, 4))
-  const month = Number(value.slice(5, 7))
-  const day = Number(value.slice(8, 10))
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null
-  }
-  return value
+  return dayNumber(value) == null ? null : value
 }
 
 function toGoal(row: {

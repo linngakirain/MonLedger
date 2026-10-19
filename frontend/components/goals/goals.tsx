@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
 import { goalProgress } from '@monledger/shared/ledger/goalProgress'
+import { savingScenario } from '@monledger/shared/ledger/whatIf'
 
 function money(amount: number, currency: string) {
   return `${formatMoney(amount)} ${currency}`
@@ -19,6 +20,102 @@ function money(amount: number, currency: string) {
 
 function percent(rate: number) {
   return `${Math.round(rate * 100)}%`
+}
+
+type Progress = ReturnType<typeof goalProgress>
+
+type AdjustableLine = {
+  key: string
+  category: string
+  direction: 'in' | 'out'
+  amount: string
+  added: boolean
+}
+
+function amountOf(value: string) {
+  return /^\d{1,8}(\.\d{1,2})?$/.test(value) ? Number(value) : 0
+}
+
+function sliderStep(max: number) {
+  if (max >= 100_000) {
+    return 100
+  }
+  if (max >= 1_000) {
+    return 10
+  }
+  if (max >= 50) {
+    return 1
+  }
+  return 0.01
+}
+
+function budgetCeiling(target: number) {
+  return Math.ceil(Math.max(target, 1_000))
+}
+
+function AmountSlider({
+  id,
+  category,
+  categoryEditable,
+  value,
+  max,
+  tone,
+  onAmount,
+  onCategory,
+}: {
+  id: string
+  category: string
+  categoryEditable?: boolean
+  value: string
+  max: number
+  tone?: 'in' | 'out'
+  onAmount: (value: string) => void
+  onCategory?: (value: string) => void
+}) {
+  const parsed = /^\d{1,8}(\.\d{1,2})?$/.test(value) ? Number(value) : 0
+  const ceiling = Math.max(1, Math.min(max, 99_999_999))
+  const position = Math.min(ceiling, Math.max(0, parsed))
+  const toneClass = tone === 'out' ? 'text-destructive' : ''
+  return (
+    <div className="min-w-0">
+      <div
+        className={`border-input grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_6.5rem] items-center border lg:grid-cols-10 ${toneClass}`}
+      >
+        {categoryEditable ? (
+          <input
+            aria-label={tone === 'out' ? 'Expense category' : 'Income category'}
+            maxLength={40}
+            value={category}
+            placeholder="Category"
+            className="min-w-0 bg-transparent px-3 text-sm outline-none lg:col-span-6"
+            onChange={(event) => onCategory?.(event.target.value)}
+          />
+        ) : (
+          <span className="min-w-0 truncate px-3 text-sm lg:col-span-6">
+            {category}
+          </span>
+        )}
+        <input
+          id={id}
+          inputMode="decimal"
+          aria-label={category === '' ? 'Amount' : `${category} amount`}
+          value={value}
+          className="border-input box-border h-10 w-full min-w-0 border-l bg-transparent px-2 text-right text-sm tabular-nums outline-none lg:col-span-4"
+          onChange={(event) => onAmount(event.target.value)}
+        />
+      </div>
+      <input
+        type="range"
+        aria-label={category === '' ? 'Amount' : `${category} amount`}
+        min={0}
+        max={ceiling}
+        step={sliderStep(ceiling)}
+        value={position}
+        className={`mt-2 h-8 w-full min-w-0 cursor-pointer ${tone === 'out' ? 'accent-destructive' : 'accent-foreground'}`}
+        onChange={(event) => onAmount(Number(event.target.value).toFixed(2))}
+      />
+    </div>
+  )
 }
 
 export function Goals() {
@@ -34,8 +131,11 @@ export function Goals() {
     transactions: Transaction[]
     wallets: Wallet[]
     today: string
-    figures: Record<number, ReturnType<typeof goalProgress> | 'unavailable'>
+    figures: Record<number, Progress | 'unavailable'>
+    lines: Record<number, Transaction[]>
   } | null>(null)
+  const [trialGoalId, setTrialGoalId] = useState<number | null>(null)
+  const [adjustments, setAdjustments] = useState<AdjustableLine[]>([])
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
   const [currency, setCurrency] = useState('')
@@ -115,10 +215,8 @@ export function Goals() {
     let cancelled = false
     async function convertGoals() {
       try {
-        const next: Record<
-          number,
-          ReturnType<typeof goalProgress> | 'unavailable'
-        > = {}
+        const next: Record<number, Progress | 'unavailable'> = {}
+        const lineSets: Record<number, Transaction[]> = {}
         const prepared = new Map<number, Transaction[]>()
         const pending: { goalId: number; index: number }[] = []
         const items: { amount: number; from: string; to: string }[] = []
@@ -148,6 +246,7 @@ export function Goals() {
           }
           prepared.set(goal.goalId, rows)
           if (!needsRate) {
+            lineSets[goal.goalId] = rows
             next[goal.goalId] = goalProgress(goal, rows, today)
           }
         }
@@ -206,22 +305,28 @@ export function Goals() {
             }
             const rows = converted.get(goal.goalId)
             if (rows != null) {
+              lineSets[goal.goalId] = rows
               next[goal.goalId] = goalProgress(goal, rows, today)
             }
           }
         }
 
         if (!cancelled) {
-          setFigureSet({ goals, transactions, wallets, today, figures: next })
+          setFigureSet({
+            goals,
+            transactions,
+            wallets,
+            today,
+            figures: next,
+            lines: lineSets,
+          })
         }
       } catch {
         if (cancelled) {
           return
         }
-        const next: Record<
-          number,
-          ReturnType<typeof goalProgress> | 'unavailable'
-        > = {}
+        const next: Record<number, Progress | 'unavailable'> = {}
+        const lineSets: Record<number, Transaction[]> = {}
         for (const goal of goals) {
           if (goal.currency === '' || goal.completion === '') {
             continue
@@ -232,11 +337,21 @@ export function Goals() {
                 ?.currency || 'HKD'
             return from !== goal.currency
           })
-          next[goal.goalId] = foreign
-            ? 'unavailable'
-            : goalProgress(goal, transactions, today)
+          if (foreign) {
+            next[goal.goalId] = 'unavailable'
+          } else {
+            lineSets[goal.goalId] = transactions
+            next[goal.goalId] = goalProgress(goal, transactions, today)
+          }
         }
-        setFigureSet({ goals, transactions, wallets, today, figures: next })
+        setFigureSet({
+          goals,
+          transactions,
+          wallets,
+          today,
+          figures: next,
+          lines: lineSets,
+        })
       }
     }
     void convertGoals()
@@ -255,6 +370,45 @@ export function Goals() {
 
   function validDate(value: string) {
     return /^\d{4}-\d{2}-\d{2}$/.test(value)
+  }
+
+  function closeTrial() {
+    setTrialGoalId(null)
+    setAdjustments([])
+  }
+
+  function openTrial(goal: Goal) {
+    setFormError('')
+    if (trialGoalId === goal.goalId) {
+      closeTrial()
+      return
+    }
+    const goalLines = lines[goal.goalId]
+    const copied =
+      goalLines == null
+        ? []
+        : savingScenario(goal, goalLines, today).lines.map((line, index) => ({
+            key: `copy-${line.ts}-${line.category}-${index}`,
+            category: line.category,
+            direction: line.direction,
+            amount: line.amount.toFixed(2),
+            added: false,
+          }))
+    setTrialGoalId(goal.goalId)
+    setAdjustments(copied)
+  }
+
+  function addAdjustment(direction: 'in' | 'out') {
+    setAdjustments((current) => [
+      ...current,
+      {
+        key: `add-${direction}-${current.length}-${Date.now()}`,
+        category: '',
+        direction,
+        amount: '0.00',
+        added: true,
+      },
+    ])
   }
 
   async function onCreate(event: SubmitEvent<HTMLFormElement>) {
@@ -307,6 +461,7 @@ export function Goals() {
 
   function beginEdit(goal: Goal) {
     setFormError('')
+    closeTrial()
     setEditingId(goal.goalId)
     setDraftName(goal.name)
     setDraftTarget(goal.target.toFixed(2))
@@ -398,6 +553,9 @@ export function Goals() {
       if (editingId === goalId) {
         cancelEdit()
       }
+      if (trialGoalId === goalId) {
+        closeTrial()
+      }
       await loadGoals()
     } catch {
       setFormError('The server could not be reached.')
@@ -418,14 +576,14 @@ export function Goals() {
     }
   }
 
-  const figures =
+  const figuresReady =
     figureSet != null &&
     figureSet.goals === goals &&
     figureSet.transactions === transactions &&
     figureSet.wallets === wallets &&
     figureSet.today === today
-      ? figureSet.figures
-      : {}
+  const figures = figuresReady ? figureSet.figures : {}
+  const lines = figuresReady ? figureSet.lines : {}
 
   if (!ready) {
     return (
@@ -496,8 +654,29 @@ export function Goals() {
           <ul className="mt-6">
             {goals.map((goal) => {
               const progress = figures[goal.goalId]
+              const goalLines = lines[goal.goalId]
+              const scenario =
+                goalLines == null
+                  ? null
+                  : savingScenario(
+                      goal,
+                      goalLines,
+                      today,
+                      trialGoalId === goal.goalId
+                        ? adjustments.map((line) => ({
+                            direction: line.direction,
+                            amount: amountOf(line.amount),
+                          }))
+                        : undefined,
+                    )
+              const trialOpen = trialGoalId === goal.goalId
+              const anotherTrial =
+                trialGoalId != null && trialGoalId !== goal.goalId
               return (
-                <li key={goal.goalId} className="border-b py-4">
+                <li
+                  key={goal.goalId}
+                  className="border-border border-t py-8 first:border-t-0"
+                >
                   {editingId === goal.goalId ? (
                     <form
                       className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
@@ -570,6 +749,32 @@ export function Goals() {
                         </button>
                       </div>
                     </form>
+                  ) : anotherTrial ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {goal.name}
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-sm tabular-nums">
+                          {goal.currency === '' || goal.completion === ''
+                            ? 'Add a currency and a completion date.'
+                            : progress === 'unavailable'
+                              ? 'Exchange rates are unavailable.'
+                              : progress == null
+                                ? `${goal.currency} · ${goal.completion}`
+                                : `${money(progress.saved, goal.currency)} of ${money(goal.target, goal.currency)}`}
+                        </p>
+                      </div>
+                      {goal.currency === '' || goal.completion === '' ? null : (
+                        <button
+                          type="button"
+                          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline-offset-4 hover:underline"
+                          onClick={() => openTrial(goal)}
+                        >
+                          What if
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <>
                       <div className="flex flex-wrap items-center gap-1">
@@ -646,6 +851,7 @@ export function Goals() {
                               Fixme
                             </span>
                           </p>
+                          {trialOpen ? null : (
                           <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
                             <div className="min-w-0 border-b py-3">
                               <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
@@ -695,7 +901,152 @@ export function Goals() {
                               </dd>
                             </div>
                           </dl>
+                          )}
                         </>
+                      )}
+                      {goal.currency === '' || goal.completion === '' ? null : (
+                        <div
+                          className={
+                            trialOpen
+                              ? 'border-border bg-muted/40 -mx-5 mt-6 border-y px-5 py-5'
+                              : 'mt-4'
+                          }
+                        >
+                          <div
+                            className={
+                              trialOpen
+                                ? 'flex items-center justify-between gap-4'
+                                : undefined
+                            }
+                          >
+                            {trialOpen ? (
+                              <h3 className="text-sm font-medium">What if</h3>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                              onClick={() => openTrial(goal)}
+                            >
+                              {trialOpen ? 'Close' : 'What if'}
+                            </button>
+                          </div>
+                          {trialGoalId !== goal.goalId ? null : scenario == null ? (
+                            <p className="text-muted-foreground mt-3 text-sm">
+                              Exchange rates are unavailable.
+                            </p>
+                          ) : scenario.base.deadlinePassed || scenario.days === 0 ? (
+                            <p className="mt-3 text-sm">
+                              The completion date does not leave any days to adjust.
+                            </p>
+                          ) : (
+                            <>
+                              <p className="mt-4 text-sm break-all tabular-nums sm:break-normal">
+                                Projected{' '}
+                                {money(scenario.outcome.projected, goal.currency)}
+                              </p>
+                              <p className="mt-1 text-sm">
+                                {scenario.outcome.reached
+                                  ? 'Reached'
+                                  : scenario.outcome.deadlinePassed
+                                    ? 'Deadline passed'
+                                    : `${percent(scenario.outcome.likelihood)} likely`}
+                                <span className="text-muted-foreground ml-2 text-xs tracking-[0.14em] uppercase">
+                                  Fixme
+                                </span>
+                              </p>
+                              <div className="border-border mt-4 grid grid-cols-1 gap-y-6 border-t pt-4 lg:grid-cols-2 lg:gap-x-0 lg:gap-y-0">
+                                {(['in', 'out'] as const).map((direction) => {
+                                  const column = adjustments.filter(
+                                    (line) => line.direction === direction,
+                                  )
+                                  const outgoing = direction === 'out'
+                                  return (
+                                    <div
+                                      key={direction}
+                                      className={`min-w-0 ${outgoing ? 'lg:border-border lg:border-l lg:pl-6' : 'lg:pr-6'}`}
+                                    >
+                                      <p
+                                        className={`text-sm font-medium ${outgoing ? 'text-destructive' : ''}`}
+                                      >
+                                        {outgoing ? 'Expense' : 'Income'}
+                                      </p>
+                                      {column.length === 0 ? (
+                                        <p className="text-muted-foreground mt-3 text-sm">
+                                          None
+                                        </p>
+                                      ) : (
+                                        <ul>
+                                          {column.map((line) => (
+                                            <li
+                                              key={line.key}
+                                              className="border-b py-3"
+                                            >
+                                              <AmountSlider
+                                                id={`adjust-${line.key}`}
+                                                category={line.category}
+                                                categoryEditable={line.added}
+                                                tone={line.direction}
+                                                max={budgetCeiling(goal.target)}
+                                                value={line.amount}
+                                                onCategory={(value) =>
+                                                  setAdjustments((current) =>
+                                                    current.map((item) =>
+                                                      item.key === line.key
+                                                        ? {
+                                                            ...item,
+                                                            category: value,
+                                                          }
+                                                        : item,
+                                                    ),
+                                                  )
+                                                }
+                                                onAmount={(value) =>
+                                                  setAdjustments((current) =>
+                                                    current.map((item) =>
+                                                      item.key === line.key
+                                                        ? {
+                                                            ...item,
+                                                            amount: value,
+                                                          }
+                                                        : item,
+                                                    ),
+                                                  )
+                                                }
+                                              />
+                                              {line.added ? (
+                                                <button
+                                                  type="button"
+                                                  className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                                                  onClick={() =>
+                                                    setAdjustments((current) =>
+                                                      current.filter(
+                                                        (item) =>
+                                                          item.key !== line.key,
+                                                      ),
+                                                    )
+                                                  }
+                                                >
+                                                  Remove
+                                                </button>
+                                              ) : null}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                      <button
+                                        type="button"
+                                        className={`mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline ${outgoing ? 'text-destructive' : ''}`}
+                                        onClick={() => addAdjustment(direction)}
+                                      >
+                                        {outgoing ? 'Add expense' : 'Add income'}
+                                      </button>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </>
+                          )}
+                        </div>
                       )}
                     </>
                   )}
