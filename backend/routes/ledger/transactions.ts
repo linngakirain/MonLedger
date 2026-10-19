@@ -1,5 +1,7 @@
 import type { Response } from 'express'
+import type { Pool, PoolClient } from 'pg'
 import type {
+  Direction,
   Transaction,
   TransactionPost,
 } from '@monledger/shared/schema/index'
@@ -25,7 +27,135 @@ function parseTimestamp(value: string) {
   if (local !== value) {
     return null
   }
-  return parsed
+  return `${value.slice(0, 10)} ${value.slice(11)}:00`
+}
+
+function parseEntryId(value: string | undefined) {
+  if (value == null || !/^\d+$/.test(value)) {
+    return null
+  }
+  const entryId = Number(value)
+  if (!Number.isSafeInteger(entryId) || entryId < 1) {
+    return null
+  }
+  return entryId
+}
+
+function postingLines(
+  direction: Direction,
+  category: string,
+  walletId: number,
+  walletName: string,
+  amount: string,
+) {
+  const categoryAccount =
+    direction === 'out' ? `${category} expense` : `${category} income`
+  const categoryLine = {
+    account: categoryAccount,
+    debit: direction === 'out' ? amount : '0.00',
+    credit: direction === 'out' ? '0.00' : amount,
+    walletId: null,
+  }
+  const walletLine = {
+    account: walletName,
+    debit: direction === 'out' ? '0.00' : amount,
+    credit: direction === 'out' ? amount : '0.00',
+    walletId,
+  }
+  return [categoryLine, walletLine]
+}
+
+class RequestStatus extends Error {
+  statusCode: number
+
+  constructor(statusCode: number) {
+    super()
+    this.statusCode = statusCode
+  }
+}
+
+async function withTransaction(
+  db: Pool,
+  res: Response,
+  run: (client: PoolClient) => Promise<void>,
+) {
+  const client = await db.connect()
+  let destroy = false
+  try {
+    await client.query('BEGIN')
+    await run(client)
+    await client.query('COMMIT')
+    res.sendStatus(StatusCode.OK)
+  } catch (error) {
+    let rollbackFailed = false
+    try {
+      await client.query('ROLLBACK')
+    } catch {
+      rollbackFailed = true
+    }
+    if (error instanceof RequestStatus && !rollbackFailed) {
+      res.sendStatus(error.statusCode)
+      return
+    }
+    destroy = true
+    throw error
+  } finally {
+    client.release(destroy)
+  }
+}
+
+async function lockEntry(client: PoolClient, entryId: number) {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+    `transaction:${entryId}`,
+  ])
+}
+
+async function lockedWalletName(
+  client: PoolClient,
+  walletId: number,
+  userId: number,
+) {
+  const wallet = await client.query(
+    'SELECT name FROM wallets WHERE wallet_id = $1 AND user_id = $2 FOR UPDATE',
+    [walletId, userId],
+  )
+  if (wallet.rowCount !== 1) {
+    return null
+  }
+  return wallet.rows[0].name as string
+}
+
+async function insertPosting(
+  client: PoolClient,
+  userId: number,
+  entryId: number,
+  ts: string,
+  category: string,
+  remark: string,
+  lines: {
+    account: string
+    debit: string
+    credit: string
+    walletId: number | null
+  }[],
+) {
+  for (const line of lines) {
+    await client.query(
+      `INSERT INTO transactions(entry_id, user_id, wallet_id, ts, account, debit, credit, category, remark)
+       VALUES ($1, $2, $3, $4::timestamp, $5, $6, $7, $8, $9)`,
+      [
+        entryId,
+        userId,
+        line.walletId,
+        ts,
+        line.account,
+        line.debit,
+        line.credit,
+        category,
+        remark,
+      ],
+    )
+  }
 }
 
 export async function listTransactions(
@@ -37,9 +167,9 @@ export async function listTransactions(
   }
 
   const rows = await req.app.locals.db.query(
-    `SELECT t.transaction_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.account, t.debit, t.credit, t.category, t.remark
+    `SELECT t.transaction_id, t.entry_id, to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, w.name AS account, t.debit, t.credit, t.category, t.remark
      FROM transactions t
-     JOIN wallets w ON w.user_id = t.user_id AND w.name = t.account
+     JOIN wallets w ON w.wallet_id = t.wallet_id
      WHERE t.user_id = $1
      ORDER BY t.ts DESC, t.transaction_id DESC
      LIMIT 50`,
@@ -48,6 +178,7 @@ export async function listTransactions(
 
   const transactions: Transaction[] = rows.rows.map((row) => ({
     transactionId: Number(row.transaction_id),
+    entryId: Number(row.entry_id),
     ts: row.ts,
     account: row.account,
     debit: money(row.debit),
@@ -66,61 +197,141 @@ export async function createTransaction(
     return reject(res)
   }
 
+  const userId = req.user.userId
   const amount = toAmount(req.body.amount)
   const ts = parseTimestamp(req.body.ts)
   if (amount == null || ts == null) {
     return res.sendStatus(StatusCode.BadRequest)
   }
 
-  const wallet = await req.app.locals.db.query(
-    'SELECT name FROM wallets WHERE wallet_id = $1 AND user_id = $2',
-    [req.body.walletId, req.user.userId],
-  )
-  if (wallet.rowCount === 0) {
-    return res.sendStatus(StatusCode.NotFound)
+  await withTransaction(req.app.locals.db, res, async (client) => {
+    const name = await lockedWalletName(client, req.body.walletId, userId)
+    if (name == null) {
+      throw new RequestStatus(StatusCode.NotFound)
+    }
+    const entry = await client.query(
+      `SELECT nextval('transaction_entry_id_seq') AS entry_id`,
+    )
+    await insertPosting(
+      client,
+      userId,
+      Number(entry.rows[0].entry_id),
+      ts,
+      req.body.category,
+      req.body.remark,
+      postingLines(
+        req.body.direction,
+        req.body.category,
+        req.body.walletId,
+        name,
+        amount,
+      ),
+    )
+  })
+}
+
+export async function updateTransaction(
+  req: ValidatedRequest<TransactionPost, { entryId: string }>,
+  res: Response,
+) {
+  if (req.user == null) {
+    return reject(res)
   }
 
-  const walletName = wallet.rows[0].name as string
-  const categoryAccount =
-    req.body.direction === 'out'
-      ? `${req.body.category} expense`
-      : `${req.body.category} income`
-  const lines =
-    req.body.direction === 'out'
-      ? [
-          { account: categoryAccount, debit: amount, credit: '0.00' },
-          { account: walletName, debit: '0.00', credit: amount },
-        ]
-      : [
-          { account: categoryAccount, debit: '0.00', credit: amount },
-          { account: walletName, debit: amount, credit: '0.00' },
-        ]
+  const userId = req.user.userId
+  const entryId = parseEntryId(req.params.entryId)
+  const amount = toAmount(req.body.amount)
+  const ts = parseTimestamp(req.body.ts)
+  if (entryId == null || amount == null || ts == null) {
+    return res.sendStatus(StatusCode.BadRequest)
+  }
 
-  const client = await req.app.locals.db.connect()
-  try {
-    await client.query('BEGIN')
-    for (const line of lines) {
+  await withTransaction(req.app.locals.db, res, async (client) => {
+    await lockEntry(client, entryId)
+    const existing = await client.query(
+      `SELECT transaction_id, wallet_id
+       FROM transactions
+       WHERE user_id = $1 AND entry_id = $2
+       FOR UPDATE`,
+      [userId, entryId],
+    )
+    if (existing.rowCount === 0) {
+      throw new RequestStatus(StatusCode.NotFound)
+    }
+    const walletRows = existing.rows.filter((row) => row.wallet_id != null)
+    const categoryRows = existing.rows.filter((row) => row.wallet_id == null)
+    if (
+      existing.rowCount !== 2 ||
+      walletRows.length !== 1 ||
+      categoryRows.length !== 1
+    ) {
+      throw new RequestStatus(StatusCode.InternalServerError)
+    }
+    const walletRow = walletRows[0]
+    const categoryRow = categoryRows[0]
+
+    const name = await lockedWalletName(client, req.body.walletId, userId)
+    if (name == null) {
+      throw new RequestStatus(StatusCode.BadRequest)
+    }
+
+    const lines = postingLines(
+      req.body.direction,
+      req.body.category,
+      req.body.walletId,
+      name,
+      amount,
+    )
+    const posted = [
+      { transactionId: categoryRow.transaction_id, line: lines[0] },
+      { transactionId: walletRow.transaction_id, line: lines[1] },
+    ]
+    for (const row of posted) {
       await client.query(
-        `INSERT INTO transactions(user_id, ts, account, debit, credit, category, remark)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `UPDATE transactions
+         SET wallet_id = $1, ts = $2::timestamp, account = $3, debit = $4, credit = $5, category = $6, remark = $7
+         WHERE transaction_id = $8 AND user_id = $9`,
         [
-          req.user.userId,
+          row.line.walletId,
           ts,
-          line.account,
-          line.debit,
-          line.credit,
+          row.line.account,
+          row.line.debit,
+          row.line.credit,
           req.body.category,
           req.body.remark,
+          row.transactionId,
+          userId,
         ],
       )
     }
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
+  })
+}
+
+export async function deleteTransaction(
+  req: ValidatedRequest<unknown, { entryId: string }>,
+  res: Response,
+) {
+  if (req.user == null) {
+    return reject(res)
   }
 
-  res.sendStatus(StatusCode.OK)
+  const userId = req.user.userId
+  const entryId = parseEntryId(req.params.entryId)
+  if (entryId == null) {
+    return res.sendStatus(StatusCode.BadRequest)
+  }
+
+  await withTransaction(req.app.locals.db, res, async (client) => {
+    await lockEntry(client, entryId)
+    const deleted = await client.query(
+      'DELETE FROM transactions WHERE user_id = $1 AND entry_id = $2',
+      [userId, entryId],
+    )
+    if (deleted.rowCount === 0) {
+      throw new RequestStatus(StatusCode.NotFound)
+    }
+    if (deleted.rowCount !== 2) {
+      throw new RequestStatus(StatusCode.InternalServerError)
+    }
+  })
 }

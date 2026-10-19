@@ -1,10 +1,18 @@
 import {
+  EntryParamsSchema,
   TransactionPostSchema,
   WalletPostSchema,
 } from '@monledger/shared/schema/index'
 import { Router } from 'express'
+import validate from 'express-zod-safe'
+import { z } from 'zod'
 import { requireBody, requireRoleMinimum } from '#src/middlewares/require/index'
-import { createTransaction, listTransactions } from './transactions.ts'
+import {
+  createTransaction,
+  deleteTransaction,
+  listTransactions,
+  updateTransaction,
+} from './transactions.ts'
 import { createWallet, listWallets } from './wallets.ts'
 
 export const router = Router()
@@ -23,4 +31,16 @@ router.post(
   requireRoleMinimum('basic'),
   requireBody(TransactionPostSchema),
   createTransaction,
+)
+router.patch(
+  '/transactions/:entryId',
+  requireRoleMinimum('basic'),
+  validate({ params: EntryParamsSchema, body: TransactionPostSchema }),
+  updateTransaction,
+)
+router.delete(
+  '/transactions/:entryId',
+  requireRoleMinimum('basic'),
+  validate({ params: EntryParamsSchema, body: z.any() }),
+  deleteTransaction,
 )

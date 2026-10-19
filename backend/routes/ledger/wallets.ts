@@ -17,7 +17,7 @@ export async function listWallets(
             COALESCE((
               SELECT SUM(t.debit - t.credit)
               FROM transactions t
-              WHERE t.user_id = w.user_id AND t.account = w.name
+              WHERE t.wallet_id = w.wallet_id
             ), 0) AS balance
      FROM wallets w
      WHERE w.user_id = $1

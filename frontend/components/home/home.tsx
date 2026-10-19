@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useState, type SubmitEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type MouseEvent,
+  type SubmitEvent,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
 import { Button } from '@/components/ui/button'
@@ -15,6 +22,13 @@ function nowLocal() {
   const now = new Date()
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
   return local.toISOString().slice(0, 16)
+}
+
+function toInputTime(ts: string) {
+  if (!/^\d{12}$/.test(ts)) {
+    return ''
+  }
+  return `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)}T${ts.slice(8, 10)}:${ts.slice(10, 12)}`
 }
 
 export function Home() {
@@ -32,6 +46,56 @@ export function Home() {
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editingTransactionId, setEditingTransactionId] = useState<
+    number | null
+  >(null)
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    transaction: Transaction
+  } | null>(null)
+  const longPressTimer = useRef<number | null>(null)
+
+  function openMenu(transaction: Transaction, x: number, y: number) {
+    const width = 160
+    const height = 96
+    setMenu({
+      transaction,
+      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+    })
+  }
+
+  function clearLongPress() {
+    if (longPressTimer.current != null) {
+      window.clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }
+
+  function onRecordContextMenu(
+    transaction: Transaction,
+    event: MouseEvent<HTMLElement>,
+  ) {
+    event.preventDefault()
+    openMenu(transaction, event.clientX, event.clientY)
+  }
+
+  function onRecordPointerDown(
+    transaction: Transaction,
+    event: PointerEvent<HTMLElement>,
+  ) {
+    if (event.pointerType === 'mouse') {
+      return
+    }
+    clearLongPress()
+    const x = event.clientX
+    const y = event.clientY
+    longPressTimer.current = window.setTimeout(() => {
+      openMenu(transaction, x, y)
+    }, 500)
+  }
 
   async function loadLedger() {
     const [walletResponse, transactionResponse] = await Promise.all([
@@ -51,6 +115,34 @@ export function Home() {
     setTransactions((await transactionResponse.json()) as Transaction[])
     setWalletId((current) => current || String(nextWallets[0]?.walletId ?? ''))
   }
+
+  useEffect(() => {
+    if (menu == null) {
+      return
+    }
+    function close() {
+      setMenu(null)
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenu(null)
+      }
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [menu])
+
+  useEffect(() => {
+    return () => {
+      clearLongPress()
+    }
+  }, [])
 
   useEffect(() => {
     setTs((current) => current || nowLocal())
@@ -138,7 +230,32 @@ export function Home() {
     }
   }
 
-  async function onCreateTransaction(event: SubmitEvent<HTMLFormElement>) {
+  function beginEdit(transaction: Transaction) {
+    const wallet = wallets.find((item) => item.name === transaction.account)
+    if (wallet == null) {
+      setFormError('That wallet is no longer available.')
+      return
+    }
+    setFormError('')
+    setEditingId(transaction.entryId)
+    setEditingTransactionId(transaction.transactionId)
+    setWalletId(String(wallet.walletId))
+    setDirection(transaction.debit > 0 ? 'in' : 'out')
+    setAmount(Math.abs(transactionAmount(transaction)).toFixed(2))
+    setCategory(transaction.category)
+    setRemark(transaction.remark)
+    setTs(toInputTime(transaction.ts))
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setEditingTransactionId(null)
+    setAmount('')
+    setRemark('')
+    setFormError('')
+  }
+
+  async function onSubmitTransaction(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
     if (!/^\d{1,8}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
@@ -151,29 +268,73 @@ export function Home() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/transactions'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          walletId: Number(walletId),
-          amount,
-          direction,
-          category: category.trim(),
-          ts,
-          remark: remark.trim(),
-        }),
-      })
+      const response = await fetch(
+        apiUrl(
+          editingId == null ? '/transactions' : `/transactions/${editingId}`,
+        ),
+        {
+          method: editingId == null ? 'POST' : 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            walletId: Number(walletId),
+            amount,
+            direction,
+            category: category.trim(),
+            ts,
+            remark: remark.trim(),
+          }),
+        },
+      )
       if (response.status === 400) {
-        setFormError('Check the amount and time.')
+        setFormError('Check the amount, time, and wallet.')
+        return
+      }
+      if (response.status === 404) {
+        setFormError('That transaction is no longer there.')
         return
       }
       if (!response.ok) {
         setFormError('Something went wrong. Try again.')
         return
       }
+      setEditingId(null)
+      setEditingTransactionId(null)
       setAmount('')
       setRemark('')
+      await loadLedger()
+    } catch {
+      setFormError('The server could not be reached.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function onDeleteTransaction(entryId: number) {
+    if (!window.confirm('Delete this transaction?')) {
+      return
+    }
+    setFormError('')
+    setSubmitting(true)
+    try {
+      const response = await fetch(apiUrl(`/transactions/${entryId}`), {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (response.status === 404) {
+        setFormError('That transaction is no longer there.')
+        return
+      }
+      if (!response.ok) {
+        setFormError('Something went wrong. Try again.')
+        return
+      }
+      if (editingId === entryId) {
+        setEditingId(null)
+        setEditingTransactionId(null)
+        setAmount('')
+        setRemark('')
+      }
       await loadLedger()
     } catch {
       setFormError('The server could not be reached.')
@@ -267,7 +428,7 @@ export function Home() {
           {wallets.length === 0 ? null : (
             <form
               className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
-              onSubmit={onCreateTransaction}
+              onSubmit={onSubmitTransaction}
             >
               <Field label="Wallet" htmlFor="wallet">
                 <Select
@@ -349,13 +510,25 @@ export function Home() {
                   onChange={(event) => setRemark(event.target.value)}
                 />
               </Field>
-              <Button
-                type="submit"
-                className="h-12 w-full text-base sm:col-span-2 sm:w-fit lg:h-9 lg:text-sm"
-                disabled={submitting}
-              >
-                Add transaction
-              </Button>
+              <div className="flex items-center gap-4 sm:col-span-2">
+                <Button
+                  type="submit"
+                  className="h-12 text-base lg:h-9 lg:text-sm"
+                  disabled={submitting}
+                >
+                  {editingId == null ? 'Add transaction' : 'Save transaction'}
+                </Button>
+                {editingId == null ? null : (
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                    disabled={submitting}
+                    onClick={cancelEdit}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -373,7 +546,22 @@ export function Home() {
                   return (
                     <li
                       key={transaction.transactionId}
-                      className="border-b py-3"
+                      className={`border-b py-3 ${
+                        editingTransactionId === transaction.transactionId ||
+                        menu?.transaction.transactionId ===
+                          transaction.transactionId
+                          ? 'bg-muted'
+                          : ''
+                      }`}
+                      onContextMenu={(event) =>
+                        onRecordContextMenu(transaction, event)
+                      }
+                      onPointerDown={(event) =>
+                        onRecordPointerDown(transaction, event)
+                      }
+                      onPointerUp={clearLongPress}
+                      onPointerLeave={clearLongPress}
+                      onPointerCancel={clearLongPress}
                     >
                       <p className="flex items-baseline justify-between gap-8 text-sm">
                         <span className="flex min-w-0 items-baseline gap-8">
@@ -426,28 +614,49 @@ export function Home() {
                   <tbody>
                     {transactions.map((transaction) => {
                       const amount = transactionAmount(transaction)
+                      const selected =
+                        editingTransactionId === transaction.transactionId ||
+                        menu?.transaction.transactionId ===
+                          transaction.transactionId
                       return (
                         <tr
                           key={transaction.transactionId}
                           className="border-b"
+                          onContextMenu={(event) =>
+                            onRecordContextMenu(transaction, event)
+                          }
+                          onPointerDown={(event) =>
+                            onRecordPointerDown(transaction, event)
+                          }
+                          onPointerUp={clearLongPress}
+                          onPointerLeave={clearLongPress}
+                          onPointerCancel={clearLongPress}
                         >
-                          <td className="py-3 pr-4 text-left tabular-nums">
+                          <td
+                            className={`py-3 pr-4 text-left tabular-nums ${selected ? 'bg-muted' : ''}`}
+                          >
                             {formatTime(transaction.ts)}
                           </td>
-                          <td className="truncate py-3 pr-4 text-left">
+                          <td
+                            className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
+                          >
                             {transaction.account}
                           </td>
-                          <td className="w-36 truncate py-3 pr-2 text-left">
+                          <td
+                            className={`w-36 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
+                          >
                             {transaction.category}
                           </td>
                           <td
                             className={`w-52 py-3 pr-16 text-right tabular-nums ${
-                              amount < 0 ? 'text-destructive' : ''
-                            }`}
+                              selected ? 'bg-muted' : ''
+                            } ${amount < 0 ? 'text-destructive' : ''}`}
                           >
                             {formatMoney(amount)}
                           </td>
-                          <td className="truncate py-3 pl-8 text-left">
+                          <td
+                            className={`truncate py-3 pl-8 text-left ${selected ? 'bg-muted' : ''}`}
+                          >
                             {transaction.remark}
                           </td>
                         </tr>
@@ -460,6 +669,39 @@ export function Home() {
           )}
         </section>
       </div>
+      {menu == null ? null : (
+        <div
+          role="menu"
+          className="bg-background fixed z-50 min-w-40 border py-1 shadow-md"
+          style={{ left: menu.x, top: menu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="hover:bg-muted block min-h-11 w-full px-3 text-left text-sm"
+            onClick={() => {
+              beginEdit(menu.transaction)
+              setMenu(null)
+            }}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="text-destructive hover:bg-muted block min-h-11 w-full px-3 text-left text-sm"
+            onClick={() => {
+              const entryId = menu.transaction.entryId
+              setMenu(null)
+              void onDeleteTransaction(entryId)
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      )}
     </main>
   )
 }

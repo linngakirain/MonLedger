@@ -10,6 +10,7 @@ export const WalletSchema = z.object({
 
 export const TransactionSchema = z.object({
   transactionId: z.number().int().positive(),
+  entryId: z.number().int().positive(),
   ts: z.string(),
   account: z.string(),
   debit: z.number(),

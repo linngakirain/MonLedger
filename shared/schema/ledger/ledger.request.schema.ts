@@ -5,6 +5,10 @@ export const WalletPostSchema = z.object({
   name: z.string().trim().min(1).max(40),
 })
 
+export const EntryParamsSchema = z.object({
+  entryId: z.string().regex(/^\d+$/),
+})
+
 export const TransactionPostSchema = z.object({
   walletId: z.coerce.number().int().positive(),
   amount: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/),
