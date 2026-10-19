@@ -16,7 +16,21 @@ const monthLabels = [
   'Dec',
 ]
 
-function recentMonths(month: string, count: number) {
+export function shiftMonth(month: string, delta: number) {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    return month
+  }
+  const date = new Date(
+    Date.UTC(
+      Number(month.slice(0, 4)),
+      Number(month.slice(5, 7)) - 1 + delta,
+      1,
+    ),
+  )
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+export function monthsEnding(month: string, count: number) {
   if (!/^\d{4}-\d{2}$/.test(month)) {
     return []
   }
@@ -68,8 +82,15 @@ export function summarizeMonth(transactions: Transaction[], month: string) {
   }
 }
 
+export function chartEndFor(chartEnd: string, next: string, count = 6) {
+  if (chartEnd === '' || !monthsEnding(chartEnd, count).includes(next)) {
+    return next
+  }
+  return chartEnd
+}
+
 export function monthTrend(transactions: Transaction[], month: string) {
-  const trend = recentMonths(month, 6).map((key) => {
+  const trend = monthsEnding(month, 6).map((key) => {
     const prefix = key.replace('-', '')
     let inflow = 0
     let outflow = 0

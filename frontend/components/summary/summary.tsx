@@ -221,7 +221,7 @@ export function Summary() {
         submitting={submitting}
         onSignOut={signOut}
       />
-      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6">
+      <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6">
         <h1 className="text-sm font-medium">Summary</h1>
         <FormError message={formError} className="mt-4" />
         {month === '' || shownMonth == null ? null : shownMonth.failed ? (

@@ -14,7 +14,7 @@ export function CategoryChart({
   }
   return (
     <>
-      <h2 className="mt-6 text-sm font-medium">Categories</h2>
+      <h2 className="text-sm font-medium">Categories</h2>
       <ul className="mt-3">
         {categories.map(([name, total]) => (
           <li key={name} className="border-b py-3">

@@ -191,7 +191,7 @@ export function TransactionList({
       {menu == null ? null : (
         <div
           role="menu"
-          className="bg-background fixed z-50 min-w-40 border py-1 shadow-md"
+          className="bg-card fixed z-50 min-w-40 border py-1 shadow-md"
           style={{ left: menu.x, top: menu.y }}
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}

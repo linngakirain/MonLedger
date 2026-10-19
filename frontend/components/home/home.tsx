@@ -629,7 +629,7 @@ export function Home() {
           </form>
         </aside>
 
-        <section className="min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <section className="bg-card min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <h2 className="text-sm font-medium">Transactions</h2>
           {wallets.length === 0 ? null : (
             <form
@@ -660,8 +660,8 @@ export function Home() {
                     aria-pressed={direction === 'out'}
                     className={`h-full text-base lg:text-sm ${
                       direction === 'out'
-                        ? 'bg-foreground text-background'
-                        : 'bg-background'
+                        ? 'bg-destructive/10 font-medium text-destructive'
+                        : 'bg-card'
                     }`}
                     onClick={() => setDirection('out')}
                   >
@@ -672,8 +672,8 @@ export function Home() {
                     aria-pressed={direction === 'in'}
                     className={`border-input h-full border-l text-base lg:text-sm ${
                       direction === 'in'
-                        ? 'bg-foreground text-background'
-                        : 'bg-background'
+                        ? 'bg-foreground font-medium text-background'
+                        : 'bg-card'
                     }`}
                     onClick={() => setDirection('in')}
                   >
@@ -884,7 +884,7 @@ export function Home() {
       {menu == null ? null : (
         <div
           role="menu"
-          className="bg-background fixed z-50 min-w-40 border py-1 shadow-md"
+          className="bg-card fixed z-50 min-w-40 border py-1 shadow-md"
           style={{ left: menu.x, top: menu.y }}
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}

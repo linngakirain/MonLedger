@@ -334,7 +334,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
         onSignOut={signOut}
       />
 
-      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {missing || wallet == null ? (
           <p className="text-sm">That wallet is no longer there.</p>
         ) : (
@@ -442,7 +442,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
             <FormError message={formError} className="mt-4" />
             {editingId == null ? null : (
               <form
-                className="mt-6 grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
+                className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
                 onSubmit={onSave}
               >
                 <Field label="Direction" htmlFor="direction-out">
@@ -456,8 +456,8 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                       aria-pressed={direction === 'out'}
                       className={`h-full text-base lg:text-sm ${
                         direction === 'out'
-                          ? 'bg-foreground text-background'
-                          : 'bg-background'
+                          ? 'bg-destructive/10 font-medium text-destructive'
+                          : 'bg-card'
                       }`}
                       onClick={() => setDirection('out')}
                     >
@@ -468,8 +468,8 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                       aria-pressed={direction === 'in'}
                       className={`border-input h-full border-l text-base lg:text-sm ${
                         direction === 'in'
-                          ? 'bg-foreground text-background'
-                          : 'bg-background'
+                          ? 'bg-foreground font-medium text-background'
+                          : 'bg-card'
                       }`}
                       onClick={() => setDirection('in')}
                     >

@@ -154,7 +154,7 @@ export function AuthForm() {
         </p>
       </section>
 
-      <section className="flex flex-1 items-start justify-center px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:items-center sm:px-10 sm:py-12">
+      <section className="bg-card flex flex-1 items-start justify-center px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:items-center sm:px-10 sm:py-12">
         <div className="w-full max-w-sm">
           <div className="mb-6 space-y-2 lg:mb-8">
             <h2 className="text-2xl font-semibold tracking-tight">

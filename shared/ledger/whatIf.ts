@@ -14,7 +14,12 @@ export type WindowLine = {
 
 export function savingScenario(
   goal: { target: number; createdAt: string; completion: string },
-  transactions: { ts: string; debit: number; credit: number; category: string }[],
+  transactions: {
+    ts: string
+    debit: number
+    credit: number
+    category: string
+  }[],
   today: string,
   adjustments?: { direction: 'in' | 'out'; amount: number }[],
 ) {

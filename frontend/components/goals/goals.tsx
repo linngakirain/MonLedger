@@ -600,7 +600,7 @@ export function Goals() {
         submitting={submitting}
         onSignOut={signOut}
       />
-      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <h1 className="text-sm font-medium">Goals</h1>
         <form
           className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
@@ -852,55 +852,55 @@ export function Goals() {
                             </span>
                           </p>
                           {trialOpen ? null : (
-                          <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                            <div className="min-w-0 border-b py-3">
-                              <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                In
-                              </dt>
-                              <dd className="mt-1 text-sm tabular-nums">
-                                {money(progress.income, goal.currency)}
-                              </dd>
-                            </div>
-                            <div className="min-w-0 border-b py-3">
-                              <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                Out
-                              </dt>
-                              <dd className="text-destructive mt-1 text-sm tabular-nums">
-                                {money(-progress.expenditure, goal.currency)}
-                              </dd>
-                            </div>
-                            <div className="min-w-0 border-b py-3">
-                              <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                Savings rate
-                              </dt>
-                              <dd className="mt-1 text-sm tabular-nums">
-                                {progress.savingsRate == null
-                                  ? '—'
-                                  : percent(progress.savingsRate)}
-                              </dd>
-                            </div>
-                            <div className="min-w-0 border-b py-3">
-                              <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                Required monthly
-                              </dt>
-                              <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
-                                {progress.requiredMonthly == null
-                                  ? '—'
-                                  : money(
-                                      progress.requiredMonthly,
-                                      goal.currency,
-                                    )}
-                              </dd>
-                            </div>
-                            <div className="min-w-0 border-b py-3 sm:col-span-2 lg:col-span-2">
-                              <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                Projected
-                              </dt>
-                              <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
-                                {money(progress.projected, goal.currency)}
-                              </dd>
-                            </div>
-                          </dl>
+                            <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+                              <div className="min-w-0 border-b py-3">
+                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                                  In
+                                </dt>
+                                <dd className="mt-1 text-sm tabular-nums">
+                                  {money(progress.income, goal.currency)}
+                                </dd>
+                              </div>
+                              <div className="min-w-0 border-b py-3">
+                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                                  Out
+                                </dt>
+                                <dd className="text-destructive mt-1 text-sm tabular-nums">
+                                  {money(-progress.expenditure, goal.currency)}
+                                </dd>
+                              </div>
+                              <div className="min-w-0 border-b py-3">
+                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                                  Savings rate
+                                </dt>
+                                <dd className="mt-1 text-sm tabular-nums">
+                                  {progress.savingsRate == null
+                                    ? '—'
+                                    : percent(progress.savingsRate)}
+                                </dd>
+                              </div>
+                              <div className="min-w-0 border-b py-3">
+                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                                  Required monthly
+                                </dt>
+                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                                  {progress.requiredMonthly == null
+                                    ? '—'
+                                    : money(
+                                        progress.requiredMonthly,
+                                        goal.currency,
+                                      )}
+                                </dd>
+                              </div>
+                              <div className="min-w-0 border-b py-3 sm:col-span-2 lg:col-span-2">
+                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
+                                  Projected
+                                </dt>
+                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                                  {money(progress.projected, goal.currency)}
+                                </dd>
+                              </div>
+                            </dl>
                           )}
                         </>
                       )}
@@ -930,19 +930,25 @@ export function Goals() {
                               {trialOpen ? 'Close' : 'What if'}
                             </button>
                           </div>
-                          {trialGoalId !== goal.goalId ? null : scenario == null ? (
+                          {trialGoalId !== goal.goalId ? null : scenario ==
+                            null ? (
                             <p className="text-muted-foreground mt-3 text-sm">
                               Exchange rates are unavailable.
                             </p>
-                          ) : scenario.base.deadlinePassed || scenario.days === 0 ? (
+                          ) : scenario.base.deadlinePassed ||
+                            scenario.days === 0 ? (
                             <p className="mt-3 text-sm">
-                              The completion date does not leave any days to adjust.
+                              The completion date does not leave any days to
+                              adjust.
                             </p>
                           ) : (
                             <>
                               <p className="mt-4 text-sm break-all tabular-nums sm:break-normal">
                                 Projected{' '}
-                                {money(scenario.outcome.projected, goal.currency)}
+                                {money(
+                                  scenario.outcome.projected,
+                                  goal.currency,
+                                )}
                               </p>
                               <p className="mt-1 text-sm">
                                 {scenario.outcome.reached
@@ -1038,7 +1044,9 @@ export function Goals() {
                                         className={`mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline ${outgoing ? 'text-destructive' : ''}`}
                                         onClick={() => addAdjustment(direction)}
                                       >
-                                        {outgoing ? 'Add expense' : 'Add income'}
+                                        {outgoing
+                                          ? 'Add expense'
+                                          : 'Add income'}
                                       </button>
                                     </div>
                                   )

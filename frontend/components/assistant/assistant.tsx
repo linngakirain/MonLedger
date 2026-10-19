@@ -113,36 +113,38 @@ export function Assistant() {
         submitting={submitting}
         onSignOut={signOut}
       />
-      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6">
+      <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6">
         <h1 className="text-sm font-medium">Assistant</h1>
         <p className="text-muted-foreground mt-3 text-sm">
           Ask about this month’s in and out, a category total, or whether a goal
           is on track.
         </p>
-        <form
-          className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"
-          onSubmit={onAsk}
-        >
-          <div className="min-w-0 flex-1">
-            <Field label="Question" htmlFor="assistant-question">
-              <Input
-                id="assistant-question"
-                value={question}
-                maxLength={200}
-                onChange={(event) => setQuestion(event.target.value)}
-              />
-            </Field>
-          </div>
-          <Button
-            type="submit"
-            className="h-12 text-base sm:h-10 sm:text-sm"
-            disabled={submitting || month === '' || today === ''}
+        <div className="border-border bg-muted/40 -mx-5 mt-6 border-y px-5 py-5">
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={onAsk}
           >
-            Ask
-          </Button>
-        </form>
-        <FormError message={formError} className="mt-4" />
-        {reply !== '' ? <p className="mt-6 text-sm">{reply}</p> : null}
+            <div className="min-w-0 flex-1">
+              <Field label="Question" htmlFor="assistant-question">
+                <Input
+                  id="assistant-question"
+                  value={question}
+                  maxLength={200}
+                  onChange={(event) => setQuestion(event.target.value)}
+                />
+              </Field>
+            </div>
+            <Button
+              type="submit"
+              className="h-12 text-base sm:h-10 sm:text-sm"
+              disabled={submitting || month === '' || today === ''}
+            >
+              Ask
+            </Button>
+          </form>
+          <FormError message={formError} className="mt-4" />
+          {reply !== '' ? <p className="mt-6 text-sm">{reply}</p> : null}
+        </div>
       </section>
     </main>
   )
