@@ -47,6 +47,10 @@ const nextConfig: NextConfig = {
         source: '/goals/records',
         destination: `${apiOrigin}/goals`,
       },
+      {
+        source: '/assistant/ask',
+        destination: `${apiOrigin}/assistant/ask`,
+      },
     ]
   },
   turbopack: {

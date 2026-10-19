@@ -6,6 +6,7 @@ import {
   RateConvertSchema,
   WalletPatchSchema,
   WalletPostSchema,
+  AssistantPostSchema,
 } from '@monledger/shared/schema/index'
 import { Router } from 'express'
 import validate from 'express-zod-safe'
@@ -19,6 +20,7 @@ import {
 } from './transactions.ts'
 import { listCategories } from './categories.ts'
 import { convertRates } from './rates.ts'
+import { askAssistant } from './assistant.ts'
 import { createGoal, deleteGoal, listGoals, updateGoal } from './goals.ts'
 import {
   createWallet,
@@ -31,6 +33,12 @@ export const router = Router()
 
 router.get('/wallets', requireRoleMinimum('basic'), listWallets)
 router.get('/categories', requireRoleMinimum('basic'), listCategories)
+router.post(
+  '/assistant/ask',
+  requireRoleMinimum('basic'),
+  requireBody(AssistantPostSchema),
+  askAssistant,
+)
 router.post(
   '/rates',
   requireRoleMinimum('basic'),

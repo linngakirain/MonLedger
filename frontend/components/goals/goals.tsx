@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Goal, Transaction, Wallet } from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
@@ -12,7 +11,7 @@ import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
-import { goalProgress } from '@/components/goals/progress'
+import { goalProgress } from '@monledger/shared/ledger/goalProgress'
 
 function money(amount: number, currency: string) {
   return `${formatMoney(amount)} ${currency}`
@@ -437,20 +436,14 @@ export function Goals() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <AccountHeader
         username={username}
         submitting={submitting}
         onSignOut={signOut}
       />
-      <section className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Link
-          href="/home"
-          className="inline-flex min-h-11 items-center text-sm underline-offset-4 hover:underline"
-        >
-          Home
-        </Link>
-        <h1 className="mt-4 text-sm font-medium">Goals</h1>
+      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <h1 className="text-sm font-medium">Goals</h1>
         <form
           className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
           onSubmit={onCreate}

@@ -47,6 +47,12 @@ export const GoalPatchSchema = GoalPostSchema.extend({
   goalId: z.coerce.number().int().positive(),
 })
 
+export const AssistantPostSchema = z.object({
+  question: z.string().trim().min(1).max(200),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+})
+
 export const EntryParamsSchema = z.object({
   entryId: z.string().regex(/^\d+$/),
 })
@@ -68,3 +74,4 @@ export type WalletPatch = z.infer<typeof WalletPatchSchema>
 export type GoalPost = z.infer<typeof GoalPostSchema>
 export type GoalPatch = z.infer<typeof GoalPatchSchema>
 export type TransactionPost = z.infer<typeof TransactionPostSchema>
+export type AssistantPost = z.infer<typeof AssistantPostSchema>

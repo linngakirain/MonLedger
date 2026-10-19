@@ -16,7 +16,13 @@ export const envSchema = z.object({
   APP_KEY_PATH: z.string().optional(),
   APP_CERT_PATH: z.string().optional(),
 
-  FX_URL: z.string().url().default('https://api.frankfurter.dev/v1/latest'),
+  FX_URL: z.url().default('https://api.frankfurter.dev/v1/latest'),
+  GENAI_URL: z
+    .url()
+    .default(
+      'https://api.hku.hk/claude/student/model/claude-haiku-4.5/converse',
+    ),
+  GENAI_SUBSCRIPTION_KEY: z.string().min(1).optional(),
 })
 
 export type Env = z.infer<typeof envSchema>

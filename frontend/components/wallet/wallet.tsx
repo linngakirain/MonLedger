@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
@@ -336,27 +335,21 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <AccountHeader
         username={username}
         submitting={submitting}
         onSignOut={signOut}
       />
 
-      <section className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Link
-          href="/home"
-          className="inline-flex min-h-11 items-center text-sm underline-offset-4 hover:underline"
-        >
-          Home
-        </Link>
+      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {missing || wallet == null ? (
-          <p className="mt-6 text-sm">That wallet is no longer there.</p>
+          <p className="text-sm">That wallet is no longer there.</p>
         ) : (
           <>
             {renaming ? (
               <form
-                className="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+                className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center"
                 onSubmit={onRename}
               >
                 <Input
@@ -399,7 +392,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                 </button>
               </form>
             ) : (
-              <div className="mt-4 flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 <h1 className="max-w-full min-w-0 truncate text-sm font-medium">
                   {wallet.name}{' '}
                   <span className="text-muted-foreground font-normal">
