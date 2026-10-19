@@ -16,7 +16,7 @@ const monthLabels = [
   'Dec',
 ]
 
-export function recentMonths(month: string, count: number) {
+function recentMonths(month: string, count: number) {
   if (!/^\d{4}-\d{2}$/.test(month)) {
     return []
   }
@@ -87,9 +87,5 @@ export function monthTrend(transactions: Transaction[], month: string) {
       outflow: Math.round(outflow * 100) / 100,
     }
   })
-  const largestMonth = trend.reduce(
-    (peak, item) => Math.max(peak, item.inflow, item.outflow),
-    0,
-  )
-  return { trend, largestMonth }
+  return trend
 }

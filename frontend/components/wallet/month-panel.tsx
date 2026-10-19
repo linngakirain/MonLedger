@@ -15,15 +15,10 @@ export function MonthPanel({
   onMonth: (month: string) => void
 }) {
   const summary = summarizeMonth(transactions, month)
-  const history = monthTrend(transactions, month)
+  const trend = monthTrend(transactions, month)
   return (
     <>
-      <MonthTrend
-        trend={history.trend}
-        largestMonth={history.largestMonth}
-        month={month}
-        onSelect={onMonth}
-      />
+      <MonthTrend trend={trend} month={month} onSelect={onMonth} />
       <div className="mt-6 flex flex-col gap-3 first:mt-0 sm:flex-row sm:items-end sm:justify-between">
         <h2 className="text-sm font-medium">Month</h2>
         <Input
