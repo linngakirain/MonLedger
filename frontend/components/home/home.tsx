@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type PointerEvent,
   type MouseEvent,
   type SubmitEvent,
@@ -11,7 +12,11 @@ import {
 import { signOut as endSession } from 'next-auth/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { Transaction, Wallet } from '@monledger/shared/schema/index'
+import type {
+  AutofillResult,
+  Transaction,
+  Wallet,
+} from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -20,6 +25,33 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, formatTime, transactionAmount } from '@/lib/format'
+
+function receiptImage(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+      const context = canvas.getContext('2d')
+      URL.revokeObjectURL(url)
+      if (context == null) {
+        reject(new Error('image'))
+        return
+      }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const data = canvas.toDataURL('image/jpeg', 0.7)
+      resolve(data.slice(data.indexOf(',') + 1))
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('image'))
+    }
+    image.src = url
+  })
+}
 
 function nowLocal() {
   const now = new Date()
@@ -54,6 +86,8 @@ export function Home() {
   const [remark, setRemark] = useState('')
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
+  const [receiptNote, setReceiptNote] = useState(false)
+  const [reading, setReading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editingTransactionId, setEditingTransactionId] = useState<
@@ -65,6 +99,7 @@ export function Home() {
     transaction: Transaction
   } | null>(null)
   const longPressTimer = useRef<number | null>(null)
+  const receiptRef = useRef<HTMLInputElement>(null)
 
   function openMenu(transaction: Transaction, x: number, y: number) {
     const width = 160
@@ -327,11 +362,65 @@ export function Home() {
       setEditingTransactionId(null)
       setAmount('')
       setRemark('')
+      setReceiptNote(false)
       await loadLedger()
     } catch {
       setFormError('The server could not be reached.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function onReceipt(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file == null) {
+      return
+    }
+    setFormError('')
+    setReceiptNote(false)
+    setReading(true)
+    try {
+      const image = await receiptImage(file)
+      if (image.length > 1_800_000) {
+        setFormError('Use a smaller photo of the receipt.')
+        return
+      }
+      const response = await apiFetch('/transactions/autofill', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          image,
+          mediaType: 'image/jpeg',
+          now: nowLocal(),
+        }),
+      })
+      const body = (await response.json()) as AutofillResult & {
+        message?: string
+      }
+      if (!response.ok) {
+        setFormError(body.message ?? 'That receipt could not be read.')
+        return
+      }
+      setEditingId(null)
+      setEditingTransactionId(null)
+      setAmount(body.amount)
+      setDirection(body.direction)
+      setCategory(body.category)
+      setTs(body.ts)
+      setRemark(body.remark)
+      if (
+        body.walletId != null &&
+        wallets.some((wallet) => wallet.walletId === body.walletId)
+      ) {
+        setWalletId(String(body.walletId))
+      }
+      setReceiptNote(true)
+    } catch {
+      setFormError('The server could not be reached.')
+    } finally {
+      setReading(false)
     }
   }
 
@@ -462,7 +551,7 @@ export function Home() {
         onSignOut={signOut}
       />
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 lg:grid-cols-[18rem_1fr]">
+      <div className="bg-card mx-auto grid w-full max-w-6xl flex-1 lg:grid-cols-[18rem_1fr]">
         <aside className="border-b px-5 py-6 lg:border-r lg:border-b-0">
           <p className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
             Balance
@@ -629,7 +718,7 @@ export function Home() {
           </form>
         </aside>
 
-        <section className="bg-card min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <section className="min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <h2 className="text-sm font-medium">Transactions</h2>
           {wallets.length === 0 ? null : (
             <form
@@ -724,9 +813,36 @@ export function Home() {
                 <Button
                   type="submit"
                   className="h-12 text-base lg:h-9 lg:text-sm"
-                  disabled={submitting}
+                  disabled={submitting || reading}
                 >
                   {editingId == null ? 'Add transaction' : 'Save transaction'}
+                </Button>
+                <input
+                  ref={receiptRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={onReceipt}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label={reading ? 'Reading receipt' : 'Upload receipt'}
+                  className="h-12 w-12 p-0 lg:h-9 lg:w-9"
+                  disabled={reading || submitting}
+                  onClick={() => receiptRef.current?.click()}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                    className="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <path d="M4 2.5h6l2 2V13.5H4V2.5z" />
+                    <path d="M10 2.5V4.5h2M6 7.5h4M6 10h4" />
+                  </svg>
                 </Button>
                 {editingId == null ? null : (
                   <button
@@ -743,6 +859,12 @@ export function Home() {
           )}
 
           <FormError message={formError} className="mt-4" />
+          {receiptNote ? (
+            <p className="text-muted-foreground mt-4 text-sm">
+              These figures were read from the receipt. Check them before
+              saving. You are responsible for their accuracy.
+            </p>
+          ) : null}
 
           {transactions.length === 0 ? (
             <p className="text-muted-foreground mt-6 text-sm">

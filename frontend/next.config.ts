@@ -43,6 +43,10 @@ const nextConfig: NextConfig = {
         destination: `${apiOrigin}/transactions`,
       },
       {
+        source: '/transactions/autofill',
+        destination: `${apiOrigin}/transactions/autofill`,
+      },
+      {
         source: '/transactions/:entryId',
         destination: `${apiOrigin}/transactions/:entryId`,
       },

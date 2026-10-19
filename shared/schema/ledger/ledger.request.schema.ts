@@ -53,6 +53,21 @@ export const AssistantPostSchema = z.object({
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 
+export const AutofillPostSchema = z.object({
+  image: z.string().min(32).max(2_000_000),
+  mediaType: z.literal('image/jpeg'),
+  now: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+})
+
+export const AutofillResultSchema = z.object({
+  amount: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/),
+  direction: DirectionSchema,
+  category: z.string().trim().min(1).max(40),
+  ts: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+  remark: z.string().trim().max(80),
+  walletId: z.number().int().positive().nullable(),
+})
+
 export const EntryParamsSchema = z.object({
   entryId: z.string().regex(/^\d+$/),
 })
@@ -74,3 +89,5 @@ export type GoalPost = z.infer<typeof GoalPostSchema>
 export type GoalPatch = z.infer<typeof GoalPatchSchema>
 export type TransactionPost = z.infer<typeof TransactionPostSchema>
 export type AssistantPost = z.infer<typeof AssistantPostSchema>
+export type AutofillPost = z.infer<typeof AutofillPostSchema>
+export type AutofillResult = z.infer<typeof AutofillResultSchema>
