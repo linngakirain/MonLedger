@@ -8,6 +8,15 @@ export const WalletSchema = z.object({
   balance: z.number(),
 })
 
+export const GoalSchema = z.object({
+  goalId: z.number().int().positive(),
+  name: z.string(),
+  target: z.number(),
+  currency: z.string(),
+  completion: z.string(),
+  createdAt: z.string(),
+})
+
 export const TransactionSchema = z.object({
   transactionId: z.number().int().positive(),
   entryId: z.number().int().positive(),
@@ -21,4 +30,5 @@ export const TransactionSchema = z.object({
 
 export type Direction = z.infer<typeof DirectionSchema>
 export type Wallet = z.infer<typeof WalletSchema>
+export type Goal = z.infer<typeof GoalSchema>
 export type Transaction = z.infer<typeof TransactionSchema>

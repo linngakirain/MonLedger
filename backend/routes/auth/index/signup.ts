@@ -3,6 +3,7 @@ import type { Response } from 'express'
 import type { UserPostAuthRequest } from '@monledger/shared/schema/index'
 import { StatusCode } from '@monledger/shared/types/statusCode'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
+import { isUniqueViolation } from '#src/utils/database/postgresError'
 import { findUserAuthByUsername } from '#src/utils/user/findUser'
 import { openSession } from './session.ts'
 
@@ -25,12 +26,7 @@ export async function signup(
     )
     userId = inserted.rows[0]['user_id']
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error != null &&
-      'code' in error &&
-      error.code === '23505'
-    ) {
+    if (isUniqueViolation(error)) {
       return res.sendStatus(StatusCode.Conflict)
     }
     throw error

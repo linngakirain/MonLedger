@@ -7,6 +7,10 @@ import type {
 import { StatusCode } from '@monledger/shared/types/statusCode'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { reject } from '#src/middlewares/reject'
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '#src/utils/database/postgresError'
 
 export async function listWallets(
   req: ValidatedRequest<unknown>,
@@ -62,15 +66,6 @@ export async function createWallet(
     }
     throw error
   }
-}
-
-function isUniqueViolation(error: unknown) {
-  return (
-    typeof error === 'object' &&
-    error != null &&
-    'code' in error &&
-    error.code === '23505'
-  )
 }
 
 export async function renameWallet(
@@ -133,12 +128,7 @@ export async function deleteWallet(
       return res.sendStatus(StatusCode.NotFound)
     }
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error != null &&
-      'code' in error &&
-      error.code === '23503'
-    ) {
+    if (isForeignKeyViolation(error)) {
       return res.sendStatus(StatusCode.Conflict)
     }
     throw error

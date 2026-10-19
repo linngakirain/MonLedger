@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
         source: '/transactions/:entryId',
         destination: `${apiOrigin}/transactions/:entryId`,
       },
+      {
+        source: '/goals/records',
+        destination: `${apiOrigin}/goals`,
+      },
     ]
   },
   turbopack: {

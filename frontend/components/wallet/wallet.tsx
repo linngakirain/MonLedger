@@ -4,6 +4,7 @@ import { useEffect, useState, type SubmitEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
+import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
@@ -315,27 +316,11 @@ export function WalletHistory({ walletId }: { walletId: string }) {
 
   return (
     <main className="flex min-h-dvh flex-col">
-      <header className="flex items-center justify-between gap-3 border-b px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-        <Link
-          href="/home"
-          className="text-xs font-medium tracking-[0.18em] uppercase"
-        >
-          MonLedger
-        </Link>
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="text-muted-foreground max-w-[40vw] truncate text-sm">
-            {username}
-          </span>
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-            disabled={submitting}
-            onClick={signOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
+      <AccountHeader
+        username={username}
+        submitting={submitting}
+        onSignOut={signOut}
+      />
 
       <section className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <Link

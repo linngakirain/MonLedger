@@ -1,5 +1,7 @@
 import {
   EntryParamsSchema,
+  GoalPatchSchema,
+  GoalPostSchema,
   TransactionPostSchema,
   WalletPatchSchema,
   WalletPostSchema,
@@ -14,6 +16,7 @@ import {
   listTransactions,
   updateTransaction,
 } from './transactions.ts'
+import { createGoal, deleteGoal, listGoals, updateGoal } from './goals.ts'
 import {
   createWallet,
   deleteWallet,
@@ -37,6 +40,21 @@ router.patch(
   renameWallet,
 )
 router.delete('/wallets', requireRoleMinimum('basic'), deleteWallet)
+
+router.get('/goals', requireRoleMinimum('basic'), listGoals)
+router.post(
+  '/goals',
+  requireRoleMinimum('basic'),
+  requireBody(GoalPostSchema),
+  createGoal,
+)
+router.patch(
+  '/goals',
+  requireRoleMinimum('basic'),
+  requireBody(GoalPatchSchema),
+  updateGoal,
+)
+router.delete('/goals', requireRoleMinimum('basic'), deleteGoal)
 
 router.get('/transactions', requireRoleMinimum('basic'), listTransactions)
 router.post(
