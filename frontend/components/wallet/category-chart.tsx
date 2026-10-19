@@ -3,9 +3,11 @@ import { formatMoney } from '@/lib/format'
 export function CategoryChart({
   categories,
   largestCategory,
+  currency,
 }: {
   categories: [string, number][]
   largestCategory: number
+  currency: string
 }) {
   if (categories.length === 0) {
     return null
@@ -23,7 +25,7 @@ export function CategoryChart({
                   total < 0 ? 'text-destructive' : ''
                 }`}
               >
-                {formatMoney(total)}
+                {formatMoney(total)} {currency}
               </span>
             </div>
             <div className="bg-muted mt-2 h-1.5 w-full">

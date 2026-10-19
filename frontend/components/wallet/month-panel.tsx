@@ -9,16 +9,23 @@ export function MonthPanel({
   transactions,
   month,
   onMonth,
+  currency,
 }: {
   transactions: Transaction[]
   month: string
   onMonth: (month: string) => void
+  currency: string
 }) {
   const summary = summarizeMonth(transactions, month)
   const trend = monthTrend(transactions, month)
   return (
     <>
-      <MonthTrend trend={trend} month={month} onSelect={onMonth} />
+      <MonthTrend
+        trend={trend}
+        month={month}
+        onSelect={onMonth}
+        currency={currency}
+      />
       <div className="mt-6 flex flex-col gap-3 first:mt-0 sm:flex-row sm:items-end sm:justify-between">
         <h2 className="text-sm font-medium">Month</h2>
         <Input
@@ -35,7 +42,7 @@ export function MonthPanel({
             In
           </dt>
           <dd className="mt-1 text-sm tabular-nums">
-            {formatMoney(summary.moneyIn)}
+            {formatMoney(summary.moneyIn)} {currency}
           </dd>
         </div>
         <div className="min-w-0 border-b py-3">
@@ -43,13 +50,14 @@ export function MonthPanel({
             Out
           </dt>
           <dd className="text-destructive mt-1 text-sm tabular-nums">
-            {formatMoney(-summary.moneyOut)}
+            {formatMoney(-summary.moneyOut)} {currency}
           </dd>
         </div>
       </dl>
       <CategoryChart
         categories={summary.categories}
         largestCategory={summary.largestCategory}
+        currency={currency}
       />
     </>
   )

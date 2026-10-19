@@ -12,7 +12,7 @@ if (process.env.AUTH_SECRET == null && process.env.SESSION_SECRET != null) {
 }
 process.env.AUTH_TRUST_HOST = 'true'
 
-const apiOrigin = process.env.API_URL ?? 'http://127.0.0.1:4000'
+const apiOrigin = process.env.API_URL ?? 'http://127.0.0.1:3000'
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

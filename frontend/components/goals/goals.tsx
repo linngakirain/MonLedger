@@ -1,16 +1,17 @@
 'use client'
 
 import { useEffect, useState, type SubmitEvent } from 'react'
+import { signOut as endSession } from 'next-auth/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { Goal, Transaction } from '@monledger/shared/schema/index'
+import type { Goal, Transaction, Wallet } from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { apiUrl } from '@/lib/api'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, transactionAmount } from '@/lib/format'
 import { goalProgress } from '@/components/goals/progress'
 
 function money(amount: number, currency: string) {
@@ -27,7 +28,15 @@ export function Goals() {
   const [username, setUsername] = useState('')
   const [goals, setGoals] = useState<Goal[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [wallets, setWallets] = useState<Wallet[]>([])
   const [today, setToday] = useState('')
+  const [figureSet, setFigureSet] = useState<{
+    goals: Goal[]
+    transactions: Transaction[]
+    wallets: Wallet[]
+    today: string
+    figures: Record<number, ReturnType<typeof goalProgress> | 'unavailable'>
+  } | null>(null)
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
   const [currency, setCurrency] = useState('')
@@ -41,20 +50,27 @@ export function Goals() {
   const [submitting, setSubmitting] = useState(false)
 
   async function loadGoals() {
-    const [goalResponse, transactionResponse] = await Promise.all([
-      fetch(apiUrl('/goals/records'), { credentials: 'include' }),
-      fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
-    ])
-    if (goalResponse.status === 403 || transactionResponse.status === 403) {
+    const [goalResponse, transactionResponse, walletResponse] =
+      await Promise.all([
+        fetch(apiUrl('/goals/records'), { credentials: 'include' }),
+        fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
+        fetch(apiUrl('/wallets'), { credentials: 'include' }),
+      ])
+    if (
+      goalResponse.status === 403 ||
+      transactionResponse.status === 403 ||
+      walletResponse.status === 403
+    ) {
       router.replace('/')
       return
     }
-    if (!goalResponse.ok || !transactionResponse.ok) {
+    if (!goalResponse.ok || !transactionResponse.ok || !walletResponse.ok) {
       setFormError('Something went wrong. Try again.')
       return
     }
     setGoals((await goalResponse.json()) as Goal[])
     setTransactions((await transactionResponse.json()) as Transaction[])
+    setWallets((await walletResponse.json()) as Wallet[])
   }
 
   useEffect(() => {
@@ -92,6 +108,143 @@ export function Goals() {
       cancelled = true
     }
   }, [router])
+
+  useEffect(() => {
+    if (today === '') {
+      return
+    }
+    let cancelled = false
+    async function convertGoals() {
+      try {
+        const next: Record<
+          number,
+          ReturnType<typeof goalProgress> | 'unavailable'
+        > = {}
+        const prepared = new Map<number, Transaction[]>()
+        const pending: { goalId: number; index: number }[] = []
+        const items: { amount: number; from: string; to: string }[] = []
+
+        for (const goal of goals) {
+          if (goal.currency === '' || goal.completion === '') {
+            continue
+          }
+          const rows: Transaction[] = []
+          let needsRate = false
+          for (const transaction of transactions) {
+            const from =
+              wallets.find((item) => item.walletId === transaction.walletId)
+                ?.currency || 'HKD'
+            if (from === goal.currency) {
+              rows.push(transaction)
+            } else {
+              needsRate = true
+              pending.push({ goalId: goal.goalId, index: rows.length })
+              items.push({
+                amount: transactionAmount(transaction),
+                from,
+                to: goal.currency,
+              })
+              rows.push(transaction)
+            }
+          }
+          prepared.set(goal.goalId, rows)
+          if (!needsRate) {
+            next[goal.goalId] = goalProgress(goal, rows, today)
+          }
+        }
+
+        if (items.length > 0) {
+          let amounts: (number | null)[] = []
+          let failed = false
+          for (let start = 0; start < items.length; start += 5000) {
+            const response = await fetch(apiUrl('/rates'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ items: items.slice(start, start + 5000) }),
+            })
+            if (!response.ok) {
+              failed = true
+              break
+            }
+            const body = (await response.json()) as {
+              amounts: (number | null)[]
+            }
+            amounts = amounts.concat(body.amounts)
+          }
+
+          const converted = new Map<number, Transaction[]>()
+          for (const [goalId, rows] of prepared) {
+            converted.set(
+              goalId,
+              rows.map((row) => ({ ...row })),
+            )
+          }
+          const blocked = new Set<number>()
+          if (!failed) {
+            pending.forEach((job, index) => {
+              const amount = amounts[index]
+              const rows = converted.get(job.goalId)
+              if (rows == null || amount == null) {
+                blocked.add(job.goalId)
+                return
+              }
+              rows[job.index] = {
+                ...rows[job.index],
+                debit: amount > 0 ? amount : 0,
+                credit: amount < 0 ? -amount : 0,
+              }
+            })
+          }
+
+          for (const goal of goals) {
+            if (next[goal.goalId] != null) {
+              continue
+            }
+            if (failed || blocked.has(goal.goalId)) {
+              next[goal.goalId] = 'unavailable'
+              continue
+            }
+            const rows = converted.get(goal.goalId)
+            if (rows != null) {
+              next[goal.goalId] = goalProgress(goal, rows, today)
+            }
+          }
+        }
+
+        if (!cancelled) {
+          setFigureSet({ goals, transactions, wallets, today, figures: next })
+        }
+      } catch {
+        if (cancelled) {
+          return
+        }
+        const next: Record<
+          number,
+          ReturnType<typeof goalProgress> | 'unavailable'
+        > = {}
+        for (const goal of goals) {
+          if (goal.currency === '' || goal.completion === '') {
+            continue
+          }
+          const foreign = transactions.some((transaction) => {
+            const from =
+              wallets.find((item) => item.walletId === transaction.walletId)
+                ?.currency || 'HKD'
+            return from !== goal.currency
+          })
+          next[goal.goalId] = foreign
+            ? 'unavailable'
+            : goalProgress(goal, transactions, today)
+        }
+        setFigureSet({ goals, transactions, wallets, today, figures: next })
+      }
+    }
+    void convertGoals()
+    return () => {
+      cancelled = true
+    }
+  }, [goals, transactions, wallets, today])
 
   function validTarget(value: string) {
     return /^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0
@@ -257,21 +410,23 @@ export function Goals() {
   async function signOut() {
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/auth/logout'), {
-        method: 'POST',
-        credentials: 'include',
-      })
-      if (!response.ok) {
-        setFormError('Could not sign out.')
-        return
-      }
+      await endSession({ redirect: false })
       router.replace('/')
     } catch {
-      setFormError('The server could not be reached.')
+      setFormError('Could not sign out.')
     } finally {
       setSubmitting(false)
     }
   }
+
+  const figures =
+    figureSet != null &&
+    figureSet.goals === goals &&
+    figureSet.transactions === transactions &&
+    figureSet.wallets === wallets &&
+    figureSet.today === today
+      ? figureSet.figures
+      : {}
 
   if (!ready) {
     return (
@@ -347,8 +502,7 @@ export function Goals() {
         ) : (
           <ul className="mt-6">
             {goals.map((goal) => {
-              const progress =
-                today === '' ? null : goalProgress(goal, transactions, today)
+              const progress = figures[goal.goalId]
               return (
                 <li key={goal.goalId} className="border-b py-4">
                   {editingId === goal.goalId ? (
@@ -460,9 +614,13 @@ export function Goals() {
                           ? 'Add a currency and a completion date.'
                           : `${goal.currency} · ${goal.completion}`}
                       </p>
-                      {progress == null ||
-                      goal.currency === '' ||
-                      goal.completion === '' ? null : (
+                      {goal.currency === '' ||
+                      goal.completion === '' ? null : progress ===
+                        'unavailable' ? (
+                        <p className="text-muted-foreground mt-2 text-sm">
+                          Exchange rates are unavailable.
+                        </p>
+                      ) : progress == null ? null : (
                         <>
                           <p className="mt-2 text-sm break-all tabular-nums sm:break-normal">
                             {money(progress.saved, goal.currency)} of{' '}

@@ -14,6 +14,7 @@ export function MonthTrend({
   trend,
   month,
   onSelect,
+  currency,
 }: {
   trend: {
     key: string
@@ -23,6 +24,7 @@ export function MonthTrend({
   }[]
   month: string
   onSelect: (month: string) => void
+  currency: string
 }) {
   if (trend.length === 0) {
     return null
@@ -58,7 +60,7 @@ export function MonthTrend({
               cursor={false}
               contentStyle={{ borderRadius: 0 }}
               formatter={(value, name) => [
-                formatMoney(Number(value)),
+                `${formatMoney(Number(value))} ${currency}`,
                 name === 'inflow' ? 'In' : 'Out',
               ]}
             />

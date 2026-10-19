@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type SubmitEvent } from 'react'
+import { signOut as endSession } from 'next-auth/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
@@ -28,15 +29,18 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [username, setUsername] = useState('')
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [draftName, setDraftName] = useState('')
+  const [draftCurrency, setDraftCurrency] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [month, setMonth] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('')
   const [remark, setRemark] = useState('')
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
+  const [removedNote, setRemovedNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editingTransactionId, setEditingTransactionId] = useState<
@@ -74,6 +78,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     }
     setWallet(current)
     setDraftName(current.name)
+    setDraftCurrency(current.currency)
     setTransactions((await transactionResponse.json()) as Transaction[])
     setMissing(false)
   }
@@ -124,6 +129,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setDirection(transaction.debit > 0 ? 'in' : 'out')
     setAmount(Math.abs(transactionAmount(transaction)).toFixed(2))
     setCategory(transaction.category)
+    setPaymentMethod(transaction.paymentMethod)
     setRemark(transaction.remark)
     setTs(toInputTime(transaction.ts))
   }
@@ -132,6 +138,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setEditingId(null)
     setEditingTransactionId(null)
     setAmount('')
+    setPaymentMethod('')
     setRemark('')
     setFormError('')
   }
@@ -150,6 +157,10 @@ export function WalletHistory({ walletId }: { walletId: string }) {
       setFormError('Enter a category.')
       return
     }
+    if (paymentMethod.trim().length < 1) {
+      setFormError('Enter a payment method.')
+      return
+    }
     setSubmitting(true)
     try {
       const response = await fetch(apiUrl(`/transactions/${editingId}`), {
@@ -161,6 +172,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
           amount,
           direction,
           category: category.trim(),
+          paymentMethod: paymentMethod.trim(),
           ts,
           remark: remark.trim(),
         }),
@@ -220,8 +232,13 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     event.preventDefault()
     const name = draftName.trim()
     setFormError('')
+    setRemovedNote('')
     if (name.length < 1) {
       setFormError('Enter a wallet name.')
+      return
+    }
+    if (!/^[A-Za-z]{3}$/.test(draftCurrency)) {
+      setFormError('Enter a 3-letter currency.')
       return
     }
     setSubmitting(true)
@@ -230,23 +247,34 @@ export function WalletHistory({ walletId }: { walletId: string }) {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ walletId: Number(walletId), name }),
+        body: JSON.stringify({
+          walletId: Number(walletId),
+          name,
+          currency: draftCurrency.trim().toUpperCase(),
+        }),
       })
-      if (response.status === 409) {
-        setFormError('That wallet name is already used.')
-        return
-      }
       if (response.status === 404) {
         setMissing(true)
+        return
+      }
+      if (response.status === 503) {
+        setFormError('Exchange rates are unavailable.')
         return
       }
       if (!response.ok) {
         setFormError('Something went wrong. Try again.')
         return
       }
-      setWallet((current) => (current == null ? current : { ...current, name }))
-      setDraftName(name)
+      const body = (await response.json()) as { removed?: number }
       setRenaming(false)
+      await loadWallet()
+      if (body.removed != null && body.removed > 0) {
+        setRemovedNote(
+          body.removed === 1
+            ? '1 transaction was below 0.01 in the new currency and was removed.'
+            : `${body.removed} transactions were below 0.01 in the new currency and were removed.`,
+        )
+      }
     } catch {
       setFormError('The server could not be reached.')
     } finally {
@@ -288,17 +316,10 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   async function signOut() {
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/auth/logout'), {
-        method: 'POST',
-        credentials: 'include',
-      })
-      if (!response.ok) {
-        setFormError('Could not sign out.')
-        return
-      }
+      await endSession({ redirect: false })
       router.replace('/')
     } catch {
-      setFormError('The server could not be reached.')
+      setFormError('Could not sign out.')
     } finally {
       setSubmitting(false)
     }
@@ -347,6 +368,15 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   className="h-11 w-full text-sm font-medium sm:w-56 lg:h-9"
                   onChange={(event) => setDraftName(event.target.value)}
                 />
+                <Input
+                  id="wallet-currency"
+                  aria-label="Currency"
+                  value={draftCurrency}
+                  maxLength={3}
+                  autoCapitalize="characters"
+                  className="h-11 w-full sm:w-28 lg:h-9"
+                  onChange={(event) => setDraftCurrency(event.target.value)}
+                />
                 <Button
                   type="submit"
                   className="h-11 w-full text-base sm:w-auto lg:h-9 lg:text-sm"
@@ -360,6 +390,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   disabled={submitting}
                   onClick={() => {
                     setDraftName(wallet.name)
+                    setDraftCurrency(wallet.currency)
                     setFormError('')
                     setRenaming(false)
                   }}
@@ -370,7 +401,10 @@ export function WalletHistory({ walletId }: { walletId: string }) {
             ) : (
               <div className="mt-4 flex flex-wrap items-center gap-1">
                 <h1 className="max-w-full min-w-0 truncate text-sm font-medium">
-                  {wallet.name}
+                  {wallet.name}{' '}
+                  <span className="text-muted-foreground font-normal">
+                    {wallet.currency}
+                  </span>
                 </h1>
                 <button
                   type="button"
@@ -379,6 +413,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   onClick={() => {
                     setFormError('')
                     setDraftName(wallet.name)
+                    setDraftCurrency(wallet.currency)
                     setRenaming(true)
                   }}
                 >
@@ -406,12 +441,18 @@ export function WalletHistory({ walletId }: { walletId: string }) {
               </div>
             )}
             <p className="mt-1 text-3xl font-semibold tracking-tight break-all tabular-nums sm:break-normal">
-              {formatMoney(wallet.balance)}
+              {formatMoney(wallet.balance)} {wallet.currency}
             </p>
+            {removedNote === '' ? null : (
+              <p className="text-muted-foreground mt-2 text-sm">
+                {removedNote}
+              </p>
+            )}
             <MonthPanel
               transactions={transactions}
               month={month}
               onMonth={setMonth}
+              currency={wallet.currency}
             />
             <FormError message={formError} className="mt-4" />
             {editingId == null ? null : (
@@ -460,6 +501,14 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                     value={category}
                     maxLength={40}
                     onChange={(event) => setCategory(event.target.value)}
+                  />
+                </Field>
+                <Field label="Payment method" htmlFor="payment-method">
+                  <Input
+                    id="payment-method"
+                    value={paymentMethod}
+                    maxLength={40}
+                    onChange={(event) => setPaymentMethod(event.target.value)}
                   />
                 </Field>
                 <Field label="Amount" htmlFor="amount">

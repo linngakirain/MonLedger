@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type SubmitEvent,
 } from 'react'
+import { signOut as endSession } from 'next-auth/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Transaction, Wallet } from '@monledger/shared/schema/index'
@@ -38,14 +39,27 @@ export function Home() {
   const router = useRouter()
   const [ready, setReady] = useState(false)
   const [username, setUsername] = useState('')
+  const [displayCurrency, setDisplayCurrency] = useState('HKD')
+  const [draftCurrency, setDraftCurrency] = useState('HKD')
+  const [editingCurrency, setEditingCurrency] = useState(false)
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [categories, setCategories] = useState<string[]>([])
   const [ledger, setLedger] = useState<Transaction[]>([])
+  const [monthView, setMonthView] = useState<{
+    currency: string
+    ledger: Transaction[]
+    wallets: Wallet[]
+    rows: Transaction[]
+    failed: boolean
+  } | null>(null)
   const [month, setMonth] = useState('')
   const [walletName, setWalletName] = useState('')
+  const [walletCurrency, setWalletCurrency] = useState('HKD')
   const [walletId, setWalletId] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('')
   const [remark, setRemark] = useState('')
   const [ts, setTs] = useState('')
   const [formError, setFormError] = useState('')
@@ -102,21 +116,28 @@ export function Home() {
   }
 
   async function loadLedger() {
-    const [walletResponse, transactionResponse] = await Promise.all([
-      fetch(apiUrl('/wallets'), { credentials: 'include' }),
-      fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
-    ])
-    if (walletResponse.status === 403 || transactionResponse.status === 403) {
+    const [walletResponse, transactionResponse, categoryResponse] =
+      await Promise.all([
+        fetch(apiUrl('/wallets'), { credentials: 'include' }),
+        fetch(apiUrl('/transactions?all=1'), { credentials: 'include' }),
+        fetch(apiUrl('/categories'), { credentials: 'include' }),
+      ])
+    if (
+      walletResponse.status === 403 ||
+      transactionResponse.status === 403 ||
+      categoryResponse.status === 403
+    ) {
       router.replace('/')
       return
     }
-    if (!walletResponse.ok || !transactionResponse.ok) {
+    if (!walletResponse.ok || !transactionResponse.ok || !categoryResponse.ok) {
       setFormError('Something went wrong. Try again.')
       return
     }
     const nextWallets = (await walletResponse.json()) as Wallet[]
     setWallets(nextWallets)
     setLedger((await transactionResponse.json()) as Transaction[])
+    setCategories((await categoryResponse.json()) as string[])
     setWalletId((current) => current || String(nextWallets[0]?.walletId ?? ''))
   }
 
@@ -155,6 +176,103 @@ export function Home() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+    async function convertMonth() {
+      const rows = ledger.map((transaction) => ({ ...transaction }))
+      const pending: number[] = []
+      const items: { amount: number; from: string; to: string }[] = []
+      ledger.forEach((transaction, index) => {
+        const from =
+          wallets.find((item) => item.walletId === transaction.walletId)
+            ?.currency || 'HKD'
+        if (from === displayCurrency) {
+          return
+        }
+        pending.push(index)
+        items.push({
+          amount: transactionAmount(transaction),
+          from,
+          to: displayCurrency,
+        })
+      })
+      if (items.length === 0) {
+        if (!cancelled) {
+          setMonthView({
+            currency: displayCurrency,
+            ledger,
+            wallets,
+            rows,
+            failed: false,
+          })
+        }
+        return
+      }
+      try {
+        let amounts: (number | null)[] = []
+        for (let start = 0; start < items.length; start += 5000) {
+          const response = await fetch(apiUrl('/rates'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ items: items.slice(start, start + 5000) }),
+          })
+          if (!response.ok) {
+            throw new Error('rates')
+          }
+          const body = (await response.json()) as { amounts: (number | null)[] }
+          amounts = amounts.concat(body.amounts)
+        }
+        const failed = pending.some((index, itemIndex) => {
+          const amount = amounts[itemIndex]
+          if (amount == null) {
+            return true
+          }
+          rows[index] = {
+            ...rows[index],
+            debit: amount > 0 ? amount : 0,
+            credit: amount < 0 ? -amount : 0,
+          }
+          return false
+        })
+        if (cancelled) {
+          return
+        }
+        if (failed) {
+          setMonthView({
+            currency: displayCurrency,
+            ledger,
+            wallets,
+            rows: [],
+            failed: true,
+          })
+          return
+        }
+        setMonthView({
+          currency: displayCurrency,
+          ledger,
+          wallets,
+          rows,
+          failed: false,
+        })
+      } catch {
+        if (!cancelled) {
+          setMonthView({
+            currency: displayCurrency,
+            ledger,
+            wallets,
+            rows: [],
+            failed: true,
+          })
+        }
+      }
+    }
+    void convertMonth()
+    return () => {
+      cancelled = true
+    }
+  }, [ledger, wallets, displayCurrency])
+
+  useEffect(() => {
     setTs((current) => current || nowLocal())
     let cancelled = false
     async function loadSession() {
@@ -166,11 +284,17 @@ export function Home() {
           router.replace('/')
           return
         }
-        const body = (await response.json()) as { username: string }
+        const body = (await response.json()) as {
+          username: string
+          displayCurrency: string
+        }
         if (cancelled) {
           return
         }
+        const nextCurrency = body.displayCurrency || 'HKD'
         setUsername(body.username)
+        setDisplayCurrency(nextCurrency)
+        setDraftCurrency(nextCurrency)
         await loadLedger()
         if (!cancelled) {
           setReady(true)
@@ -191,17 +315,10 @@ export function Home() {
   async function signOut() {
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/auth/logout'), {
-        method: 'POST',
-        credentials: 'include',
-      })
-      if (!response.ok) {
-        setFormError('Could not sign out.')
-        return
-      }
+      await endSession({ redirect: false })
       router.replace('/')
     } catch {
-      setFormError('The server could not be reached.')
+      setFormError('Could not sign out.')
     } finally {
       setSubmitting(false)
     }
@@ -215,23 +332,27 @@ export function Home() {
       setFormError('Enter a wallet name.')
       return
     }
+    if (!/^[A-Za-z]{3}$/.test(walletCurrency)) {
+      setFormError('Enter a 3-letter currency.')
+      return
+    }
     setSubmitting(true)
     try {
       const response = await fetch(apiUrl('/wallets'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({
+          name,
+          currency: walletCurrency.trim().toUpperCase(),
+        }),
       })
-      if (response.status === 409) {
-        setFormError('That wallet name is already used.')
-        return
-      }
       if (!response.ok) {
         setFormError('Something went wrong. Try again.')
         return
       }
       setWalletName('')
+      setWalletCurrency('HKD')
       await loadLedger()
     } catch {
       setFormError('The server could not be reached.')
@@ -241,7 +362,9 @@ export function Home() {
   }
 
   function beginEdit(transaction: Transaction) {
-    const wallet = wallets.find((item) => item.name === transaction.account)
+    const wallet = wallets.find(
+      (item) => item.walletId === transaction.walletId,
+    )
     if (wallet == null) {
       setFormError('That wallet is no longer available.')
       return
@@ -253,6 +376,7 @@ export function Home() {
     setDirection(transaction.debit > 0 ? 'in' : 'out')
     setAmount(Math.abs(transactionAmount(transaction)).toFixed(2))
     setCategory(transaction.category)
+    setPaymentMethod(transaction.paymentMethod)
     setRemark(transaction.remark)
     setTs(toInputTime(transaction.ts))
   }
@@ -261,6 +385,7 @@ export function Home() {
     setEditingId(null)
     setEditingTransactionId(null)
     setAmount('')
+    setPaymentMethod('')
     setRemark('')
     setFormError('')
   }
@@ -274,6 +399,10 @@ export function Home() {
     }
     if (category.trim().length < 1) {
       setFormError('Enter a category.')
+      return
+    }
+    if (paymentMethod.trim().length < 1) {
+      setFormError('Enter a payment method.')
       return
     }
     setSubmitting(true)
@@ -291,6 +420,7 @@ export function Home() {
             amount,
             direction,
             category: category.trim(),
+            paymentMethod: paymentMethod.trim(),
             ts,
             remark: remark.trim(),
           }),
@@ -311,6 +441,7 @@ export function Home() {
       setEditingId(null)
       setEditingTransactionId(null)
       setAmount('')
+      setPaymentMethod('')
       setRemark('')
       await loadLedger()
     } catch {
@@ -343,6 +474,7 @@ export function Home() {
         setEditingId(null)
         setEditingTransactionId(null)
         setAmount('')
+        setPaymentMethod('')
         setRemark('')
       }
       await loadLedger()
@@ -353,8 +485,90 @@ export function Home() {
     }
   }
 
-  const balance = wallets.reduce((sum, wallet) => sum + wallet.balance, 0)
   const transactions = ledger.slice(0, 50)
+  let balance: number | null = 0
+  const byCurrency = new Map<string, number>()
+  for (const wallet of wallets) {
+    const currency = wallet.currency || 'HKD'
+    byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + wallet.balance)
+    if (balance != null) {
+      if (wallet.displayBalance == null) {
+        balance = null
+      } else {
+        balance += wallet.displayBalance
+      }
+    }
+  }
+  const currencyLines = [...byCurrency.entries()].sort((a, b) => {
+    if (a[0] === displayCurrency) {
+      return -1
+    }
+    if (b[0] === displayCurrency) {
+      return 1
+    }
+    return a[0].localeCompare(b[0])
+  })
+  const rateError = balance == null ? 'Exchange rates are unavailable.' : ''
+  const shownMonth =
+    monthView != null &&
+    monthView.currency === displayCurrency &&
+    monthView.ledger === ledger &&
+    monthView.wallets === wallets
+      ? monthView
+      : null
+
+  function transactionCurrency(transaction: Transaction) {
+    return (
+      wallets.find((item) => item.walletId === transaction.walletId)
+        ?.currency || ''
+    )
+  }
+
+  function walletLabel(transaction: Transaction) {
+    const wallet = wallets.find(
+      (item) => item.walletId === transaction.walletId,
+    )
+    if (wallet == null) {
+      return transaction.account
+    }
+    const shared = wallets.some(
+      (item) => item.walletId !== wallet.walletId && item.name === wallet.name,
+    )
+    return shared ? `${wallet.name} · ${wallet.currency}` : wallet.name
+  }
+
+  async function onDisplayCurrency(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError('')
+    if (!/^[A-Za-z]{3}$/.test(draftCurrency)) {
+      setFormError('Enter a 3-letter currency.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const response = await fetch(apiUrl('/auth/currency'), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          currency: draftCurrency.trim().toUpperCase(),
+        }),
+      })
+      if (!response.ok) {
+        setFormError('Enter a 3-letter currency.')
+        return
+      }
+      const next = draftCurrency.trim().toUpperCase()
+      setDisplayCurrency(next)
+      setDraftCurrency(next)
+      setEditingCurrency(false)
+      await loadLedger()
+    } catch {
+      setFormError('The server could not be reached.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   if (!ready) {
     return (
@@ -377,9 +591,89 @@ export function Home() {
           <p className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
             Balance
           </p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
-            {formatMoney(balance)}
-          </p>
+          {editingCurrency ? (
+            <form
+              className="mt-1 flex flex-wrap items-center gap-3"
+              onSubmit={onDisplayCurrency}
+            >
+              <p className="text-3xl font-semibold tracking-tight break-all tabular-nums sm:break-normal">
+                {balance == null ? '—' : formatMoney(balance)}
+              </p>
+              <Input
+                id="display-currency"
+                aria-label="Display currency"
+                value={draftCurrency}
+                maxLength={3}
+                autoCapitalize="characters"
+                autoFocus
+                className="h-11 w-24 lg:h-9"
+                onChange={(event) => setDraftCurrency(event.target.value)}
+              />
+              <Button
+                type="submit"
+                className="h-11 text-base lg:h-9 lg:text-sm"
+                disabled={submitting}
+              >
+                Save
+              </Button>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                disabled={submitting}
+                onClick={() => {
+                  setDraftCurrency(displayCurrency)
+                  setFormError('')
+                  setEditingCurrency(false)
+                }}
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              <p className="text-3xl font-semibold tracking-tight break-all tabular-nums sm:break-normal">
+                {balance == null
+                  ? '—'
+                  : `${formatMoney(balance)} ${displayCurrency}`}
+              </p>
+              <button
+                type="button"
+                aria-label="Edit display currency"
+                className="inline-flex size-11 cursor-pointer items-center justify-center"
+                onClick={() => {
+                  setFormError('')
+                  setDraftCurrency(displayCurrency)
+                  setEditingCurrency(true)
+                }}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  className="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                >
+                  <path d="M9.5 2.5l4 4L6 14H2v-4L9.5 2.5z" />
+                </svg>
+              </button>
+            </div>
+          )}
+          {currencyLines.length === 0 ? null : (
+            <ul className="mt-2">
+              {currencyLines.map(([currency, total]) => (
+                <li
+                  key={currency}
+                  className="text-muted-foreground text-sm tabular-nums"
+                >
+                  {formatMoney(total)} {currency}
+                </li>
+              ))}
+            </ul>
+          )}
+          {rateError === '' ? null : (
+            <p className="text-muted-foreground mt-2 text-sm">{rateError}</p>
+          )}
 
           <h1 className="mt-8 text-sm font-medium">Wallets</h1>
           {wallets.length === 0 ? (
@@ -398,7 +692,7 @@ export function Home() {
                       {wallet.name}
                     </span>
                     <span className="shrink-0 text-right text-sm tabular-nums">
-                      {formatMoney(wallet.balance)}
+                      {formatMoney(wallet.balance)} {wallet.currency}
                     </span>
                   </Link>
                 </li>
@@ -415,6 +709,15 @@ export function Home() {
                 onChange={(event) => setWalletName(event.target.value)}
               />
             </Field>
+            <Field label="Currency" htmlFor="wallet-currency">
+              <Input
+                id="wallet-currency"
+                value={walletCurrency}
+                maxLength={3}
+                autoCapitalize="characters"
+                onChange={(event) => setWalletCurrency(event.target.value)}
+              />
+            </Field>
             <Button
               type="submit"
               className="h-12 w-full text-base lg:h-9 lg:text-sm"
@@ -426,7 +729,18 @@ export function Home() {
         </aside>
 
         <section className="min-w-0 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          <MonthPanel transactions={ledger} month={month} onMonth={setMonth} />
+          {shownMonth == null ? null : shownMonth.failed ? (
+            <p className="text-muted-foreground text-sm">
+              Exchange rates are unavailable.
+            </p>
+          ) : (
+            <MonthPanel
+              transactions={shownMonth.rows}
+              month={month}
+              onMonth={setMonth}
+              currency={displayCurrency}
+            />
+          )}
           <h2 className="mt-8 text-sm font-medium">Transactions</h2>
           {wallets.length === 0 ? null : (
             <form
@@ -441,7 +755,7 @@ export function Home() {
                 >
                   {wallets.map((wallet) => (
                     <option key={wallet.walletId} value={wallet.walletId}>
-                      {wallet.name}
+                      {wallet.name} · {wallet.currency}
                     </option>
                   ))}
                 </Select>
@@ -486,7 +800,21 @@ export function Home() {
                   id="category"
                   value={category}
                   maxLength={40}
+                  list="categories"
                   onChange={(event) => setCategory(event.target.value)}
+                />
+                <datalist id="categories">
+                  {categories.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="Payment method" htmlFor="payment-method">
+                <Input
+                  id="payment-method"
+                  value={paymentMethod}
+                  maxLength={40}
+                  onChange={(event) => setPaymentMethod(event.target.value)}
                 />
               </Field>
               <Field label="Amount" htmlFor="amount">
@@ -572,7 +900,7 @@ export function Home() {
                             {formatTime(transaction.ts)}
                           </span>
                           <span className="min-w-0 truncate">
-                            {transaction.account}
+                            {walletLabel(transaction)}
                           </span>
                         </span>
                         <span
@@ -580,10 +908,16 @@ export function Home() {
                             amount < 0 ? 'text-destructive' : ''
                           }`}
                         >
-                          {formatMoney(amount)}
+                          {formatMoney(amount)}{' '}
+                          {transactionCurrency(transaction)}
                         </span>
                       </p>
-                      <p className="mt-1 text-sm">{transaction.category}</p>
+                      <p className="mt-1 text-sm">
+                        {transaction.category}
+                        {transaction.paymentMethod
+                          ? ` · ${transaction.paymentMethod}`
+                          : ''}
+                      </p>
                       {transaction.remark ? (
                         <p className="text-muted-foreground mt-1 text-sm">
                           {transaction.remark}
@@ -605,6 +939,9 @@ export function Home() {
                       </th>
                       <th className="w-36 py-2 pr-2 text-left font-medium">
                         Category
+                      </th>
+                      <th className="w-32 py-2 pr-2 text-left font-medium">
+                        Method
                       </th>
                       <th className="w-52 py-2 pr-16 text-right font-medium">
                         Amount
@@ -643,7 +980,7 @@ export function Home() {
                           <td
                             className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
                           >
-                            {transaction.account}
+                            {walletLabel(transaction)}
                           </td>
                           <td
                             className={`w-36 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
@@ -651,11 +988,17 @@ export function Home() {
                             {transaction.category}
                           </td>
                           <td
+                            className={`w-32 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
+                          >
+                            {transaction.paymentMethod}
+                          </td>
+                          <td
                             className={`w-52 py-3 pr-16 text-right tabular-nums ${
                               selected ? 'bg-muted' : ''
                             } ${amount < 0 ? 'text-destructive' : ''}`}
                           >
-                            {formatMoney(amount)}
+                            {formatMoney(amount)}{' '}
+                            {transactionCurrency(transaction)}
                           </td>
                           <td
                             className={`truncate py-3 pl-8 text-left ${selected ? 'bg-muted' : ''}`}
