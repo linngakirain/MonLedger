@@ -31,7 +31,14 @@ export const TransactionSchema = z.object({
   remark: z.string(),
 })
 
+export const CategoryRuleSchema = z.object({
+  ruleId: z.number().int().positive(),
+  keyword: z.string(),
+  category: z.string(),
+})
+
 export type Direction = z.infer<typeof DirectionSchema>
+export type CategoryRule = z.infer<typeof CategoryRuleSchema>
 export type Wallet = z.infer<typeof WalletSchema>
 export type Goal = z.infer<typeof GoalSchema>
 export type Transaction = z.infer<typeof TransactionSchema>

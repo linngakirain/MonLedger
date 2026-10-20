@@ -18,15 +18,16 @@ export function AccountHeader({
   const onSummary = pathname === '/summary'
   const onGoals = pathname === '/goals'
   const onAssistant = pathname === '/assistant'
+  const onSettings = pathname === '/settings'
   const currentClass = (current: boolean) =>
     current ? 'font-medium' : 'text-primary-foreground/35'
   return (
     <>
       <header className="bg-primary text-primary-foreground sticky top-0 z-30 flex items-center justify-between gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex min-w-0 items-center gap-2 lg:gap-3">
           <Link
             href="/home"
-            className="text-xs font-medium tracking-[0.18em] uppercase"
+            className="shrink-0 text-xs font-medium tracking-[0.18em] uppercase"
           >
             MonLedger
           </Link>
@@ -62,6 +63,14 @@ export function AccountHeader({
             <AssistantIcon />
             Assistant
           </Link>
+          <Link
+            href="/settings"
+            aria-current={onSettings ? 'page' : undefined}
+            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onSettings)}`}
+          >
+            <SettingsIcon />
+            Settings
+          </Link>
         </div>
         <div className="flex min-w-0 items-center gap-4">
           <span className="text-primary-foreground/75 min-w-0 truncate text-sm">
@@ -78,11 +87,11 @@ export function AccountHeader({
         </div>
       </header>
       <nav className="bg-card fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           <Link
             href="/home"
             aria-current={onHome ? 'page' : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${onHome ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight ${onHome ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
           >
             <HomeIcon />
             Home
@@ -90,7 +99,7 @@ export function AccountHeader({
           <Link
             href="/summary"
             aria-current={onSummary ? 'page' : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${onSummary ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight ${onSummary ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
           >
             <SummaryIcon />
             Summary
@@ -98,7 +107,7 @@ export function AccountHeader({
           <Link
             href="/goals"
             aria-current={onGoals ? 'page' : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${onGoals ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight ${onGoals ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
           >
             <GoalsIcon />
             Goals
@@ -106,10 +115,18 @@ export function AccountHeader({
           <Link
             href="/assistant"
             aria-current={onAssistant ? 'page' : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-center text-xs ${onAssistant ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight ${onAssistant ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
           >
             <AssistantIcon />
             Assistant
+          </Link>
+          <Link
+            href="/settings"
+            aria-current={onSettings ? 'page' : undefined}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight ${onSettings ? 'text-primary font-medium' : 'text-muted-foreground/50'}`}
+          >
+            <SettingsIcon />
+            Settings
           </Link>
         </div>
       </nav>
@@ -163,6 +180,17 @@ function AssistantIcon() {
   return (
     <Icon>
       <path d="M2.5 3.5h11v7h-6l-3 2.5V10.5h-2v-7z" />
+    </Icon>
+  )
+}
+
+function SettingsIcon() {
+  return (
+    <Icon>
+      <path d="M3 4.5h10M3 8h10M3 11.5h10" />
+      <circle cx="6" cy="4.5" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="8" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="6.5" cy="11.5" r="1.25" fill="currentColor" stroke="none" />
     </Icon>
   )
 }

@@ -14,13 +14,7 @@ import { injectUser } from './middlewares/injectUser.ts'
 
 const app = express()
 
-app.use((req, res, next) => {
-  const parser =
-    req.path === '/transactions/autofill'
-      ? express.json({ limit: '3mb' })
-      : express.json()
-  return parser(req, res, next)
-})
+app.use(express.json({ limit: '3mb' }))
 app.use(cookieParser(env.SESSION_SECRET))
 
 app.use(injectUser)

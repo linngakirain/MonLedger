@@ -14,13 +14,16 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type {
   AutofillResult,
+  CategoryRule,
   Transaction,
   Wallet,
 } from '@monledger/shared/schema/index'
+import { categoryForRemark } from '@monledger/shared/ledger/categoryRule'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
+import { CategoryInput } from '@/components/ui/category-input'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
@@ -75,6 +78,7 @@ export function Home() {
   const [editingCurrency, setEditingCurrency] = useState(false)
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<string[]>([])
+  const [rules, setRules] = useState<CategoryRule[]>([])
   const [ledger, setLedger] = useState<Transaction[]>([])
   const [walletName, setWalletName] = useState('')
   const [walletCurrency, setWalletCurrency] = useState('HKD')
@@ -142,21 +146,32 @@ export function Home() {
   }
 
   async function loadLedger() {
-    const [walletResponse, transactionResponse, categoryResponse] =
-      await Promise.all([
-        apiFetch('/wallets', { credentials: 'include' }),
-        apiFetch('/transactions?all=1', { credentials: 'include' }),
-        apiFetch('/categories', { credentials: 'include' }),
-      ])
+    const [
+      walletResponse,
+      transactionResponse,
+      categoryResponse,
+      ruleResponse,
+    ] = await Promise.all([
+      apiFetch('/wallets', { credentials: 'include' }),
+      apiFetch('/transactions?all=1', { credentials: 'include' }),
+      apiFetch('/categories', { credentials: 'include' }),
+      apiFetch('/rules', { credentials: 'include' }),
+    ])
     if (
       walletResponse.status === 403 ||
       transactionResponse.status === 403 ||
-      categoryResponse.status === 403
+      categoryResponse.status === 403 ||
+      ruleResponse.status === 403
     ) {
       router.replace('/')
       return
     }
-    if (!walletResponse.ok || !transactionResponse.ok || !categoryResponse.ok) {
+    if (
+      !walletResponse.ok ||
+      !transactionResponse.ok ||
+      !categoryResponse.ok ||
+      !ruleResponse.ok
+    ) {
       setFormError('Something went wrong. Try again.')
       return
     }
@@ -164,6 +179,7 @@ export function Home() {
     setWallets(nextWallets)
     setLedger((await transactionResponse.json()) as Transaction[])
     setCategories((await categoryResponse.json()) as string[])
+    setRules((await ruleResponse.json()) as CategoryRule[])
     setWalletId((current) => current || String(nextWallets[0]?.walletId ?? ''))
   }
 
@@ -392,7 +408,6 @@ export function Home() {
         credentials: 'include',
         body: JSON.stringify({
           image,
-          mediaType: 'image/jpeg',
           now: nowLocal(),
         }),
       })
@@ -771,18 +786,12 @@ export function Home() {
                 </div>
               </Field>
               <Field label="Category" htmlFor="category">
-                <Input
+                <CategoryInput
                   id="category"
                   value={category}
-                  maxLength={40}
-                  list="categories"
-                  onChange={(event) => setCategory(event.target.value)}
+                  categories={categories}
+                  onChange={setCategory}
                 />
-                <datalist id="categories">
-                  {categories.map((item) => (
-                    <option key={item} value={item} />
-                  ))}
-                </datalist>
               </Field>
               <Field label="Amount" htmlFor="amount">
                 <Input
@@ -806,7 +815,14 @@ export function Home() {
                   id="remark"
                   value={remark}
                   maxLength={80}
-                  onChange={(event) => setRemark(event.target.value)}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setRemark(next)
+                    const matched = categoryForRemark(next, rules)
+                    if (matched != null) {
+                      setCategory(matched)
+                    }
+                  }}
                 />
               </Field>
               <div className="flex items-center gap-4 sm:col-span-2">

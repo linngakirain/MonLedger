@@ -3,6 +3,7 @@ import { createWorker, type Worker } from 'tesseract.js'
 import { z } from 'zod'
 import type { AutofillPost } from '@monledger/shared/schema/index'
 import { AutofillResultSchema } from '@monledger/shared/schema/index'
+import { categoryForRemark } from '../../../shared/ledger/categoryRule.ts'
 import { StatusCode } from '@monledger/shared/types/statusCode'
 import { env } from '#src/env'
 import { reject } from '#src/middlewares/reject'
@@ -22,10 +23,15 @@ let tail: Promise<void> = Promise.resolve()
 
 function readText(image: string) {
   const run = tail.then(async () => {
-    workerPromise ??= createWorker('eng', 1, { workerBlobURL: false })
-    const worker = await workerPromise
-    const result = await worker.recognize(`data:image/jpeg;base64,${image}`)
-    return result.data.text
+    try {
+      workerPromise ??= createWorker('eng', 1, { workerBlobURL: false })
+      const worker = await workerPromise
+      const result = await worker.recognize(`data:image/jpeg;base64,${image}`)
+      return result.data.text
+    } catch (error) {
+      workerPromise = null
+      throw error
+    }
   })
   tail = run.then(
     () => undefined,
@@ -57,7 +63,12 @@ async function propose(
   now: string,
   categories: string[],
   wallets: { walletId: number; name: string }[],
+  rules: { keyword: string; category: string }[],
 ) {
+  const ruleLines =
+    rules.length === 0
+      ? 'none'
+      : rules.map((rule) => `${rule.keyword} => ${rule.category}`).join('; ')
   const response = await fetch(env.GENAI_URL, {
     method: 'POST',
     headers: {
@@ -75,11 +86,14 @@ async function propose(
                 'Reply with JSON only. Do not write a sentence.',
                 'amount is the receipt total as digits, with up to 2 decimal places.',
                 'direction is out for a purchase and in for a refund or income.',
-                'category is one of the category names when one fits, otherwise a new name of at most 40 characters.',
+                'If the receipt text contains a keyword from the rules, category must be that rule’s category.',
+                'If several keywords match, use the longest matching keyword.',
+                'If no rule matches, category is one of the category names when one fits, otherwise a new name of at most 40 characters.',
                 'ts is YYYY-MM-DDTHH:mm from the receipt, or the given time when the receipt has none.',
-                'remark is the merchant name, at most 80 characters, or empty.',
+                'remark is the merchant name from the receipt, at most 80 characters, or empty.',
                 'walletId is one of the wallet ids when the receipt names that wallet, otherwise omit it.',
                 `Time: ${now}.`,
+                `Rules: ${ruleLines}.`,
                 `Categories: ${categories.join(', ') || 'none'}.`,
                 `Wallets: ${wallets.map((wallet) => `${wallet.walletId} ${wallet.name}`).join(', ') || 'none'}.`,
                 `Receipt: ${receipt}`,
@@ -118,12 +132,13 @@ export async function autofillTransaction(
       .status(StatusCode.ServiceUnavailable)
       .json({ message: 'The assistant is not configured.' })
   }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(req.body.image)) {
+  const image = req.body.image.replace(/\s+/g, '')
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
     return res
       .status(StatusCode.BadRequest)
       .json({ message: 'Use a photo of the receipt.' })
   }
-  const bytes = Buffer.from(req.body.image, 'base64')
+  const bytes = Buffer.from(image, 'base64')
   if (
     bytes.length < 32 ||
     bytes.length > 1_500_000 ||
@@ -138,7 +153,7 @@ export async function autofillTransaction(
 
   let receipt = ''
   try {
-    receipt = (await readText(req.body.image)).replace(/\s+/g, ' ').trim()
+    receipt = (await readText(image)).replace(/\s+/g, ' ').trim()
   } catch {
     return res
       .status(StatusCode.BadRequest)
@@ -151,7 +166,7 @@ export async function autofillTransaction(
   }
 
   const userId = req.user.userId
-  const [categoryRows, walletRows] = await Promise.all([
+  const [categoryRows, walletRows, ruleRows] = await Promise.all([
     req.app.locals.db.query(
       'SELECT name FROM categories WHERE user_id = $1 ORDER BY name',
       [userId],
@@ -160,11 +175,19 @@ export async function autofillTransaction(
       'SELECT wallet_id, name FROM wallets WHERE user_id = $1 ORDER BY wallet_id',
       [userId],
     ),
+    req.app.locals.db.query(
+      'SELECT keyword, category FROM category_rules WHERE user_id = $1',
+      [userId],
+    ),
   ])
   const categories = categoryRows.rows.map((row) => String(row.name))
   const wallets = walletRows.rows.map((row) => ({
     walletId: Number(row.wallet_id),
     name: String(row.name),
+  }))
+  const rules = ruleRows.rows.map((row) => ({
+    keyword: String(row.keyword),
+    category: String(row.category),
   }))
 
   let draft: z.infer<typeof DraftSchema> | null
@@ -174,6 +197,7 @@ export async function autofillTransaction(
       req.body.now,
       categories,
       wallets,
+      rules,
     )
   } catch {
     draft = null
@@ -185,7 +209,10 @@ export async function autofillTransaction(
   }
 
   const amount = amountOf(draft.amount)
-  const category = (draft.category ?? '').trim().slice(0, 40)
+  const remark = (draft.remark ?? '').trim().slice(0, 80)
+  const matched =
+    categoryForRemark(receipt, rules) ?? categoryForRemark(remark, rules)
+  const category = (matched ?? (draft.category ?? '').trim()).slice(0, 40)
   const ts = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(draft.ts ?? '')
     ? draft.ts
     : req.body.now
@@ -197,7 +224,7 @@ export async function autofillTransaction(
     direction: draft.direction === 'in' ? 'in' : 'out',
     category: category.length > 0 ? category : 'Uncategorised',
     ts,
-    remark: (draft.remark ?? '').trim().slice(0, 80),
+    remark,
     walletId,
   })
   if (!parsed.success) {

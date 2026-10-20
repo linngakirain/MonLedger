@@ -35,6 +35,10 @@ const nextConfig: NextConfig = {
         destination: `${apiOrigin}/categories`,
       },
       {
+        source: '/rules',
+        destination: `${apiOrigin}/rules`,
+      },
+      {
         source: '/rates',
         destination: `${apiOrigin}/rates`,
       },

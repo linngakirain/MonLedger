@@ -9,6 +9,7 @@ import { StatusCode } from '@monledger/shared/types/statusCode'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { toAmount } from '#src/utils/money/toAmount'
+import { categoryForRemark } from '../../../shared/ledger/categoryRule.ts'
 import { saveCategory } from './categories.ts'
 
 function money(value: unknown) {
@@ -124,6 +125,23 @@ async function lockedWalletName(
     return null
   }
   return wallet.rows[0].name as string
+}
+
+async function storedCategory(
+  client: PoolClient,
+  userId: number,
+  remark: string,
+  category: string,
+) {
+  const rows = await client.query(
+    'SELECT keyword, category FROM category_rules WHERE user_id = $1',
+    [userId],
+  )
+  const rules = rows.rows.map((row) => ({
+    keyword: String(row.keyword),
+    category: String(row.category),
+  }))
+  return categoryForRemark(remark, rules) ?? category
 }
 
 async function insertPosting(
@@ -258,17 +276,23 @@ export async function createTransaction(
     const entry = await client.query(
       `SELECT nextval('transaction_entry_id_seq') AS entry_id`,
     )
-    await saveCategory(client, userId, req.body.category)
+    const category = await storedCategory(
+      client,
+      userId,
+      req.body.remark,
+      req.body.category,
+    )
+    await saveCategory(client, userId, category)
     await insertPosting(
       client,
       userId,
       Number(entry.rows[0].entry_id),
       ts,
-      req.body.category,
+      category,
       req.body.remark,
       postingLines(
         req.body.direction,
-        req.body.category,
+        category,
         req.body.walletId,
         name,
         amount,
@@ -321,11 +345,17 @@ export async function updateTransaction(
     if (name == null) {
       throw new RequestStatus(StatusCode.BadRequest)
     }
-    await saveCategory(client, userId, req.body.category)
+    const category = await storedCategory(
+      client,
+      userId,
+      req.body.remark,
+      req.body.category,
+    )
+    await saveCategory(client, userId, category)
 
     const lines = postingLines(
       req.body.direction,
-      req.body.category,
+      category,
       req.body.walletId,
       name,
       amount,
@@ -345,7 +375,7 @@ export async function updateTransaction(
           row.line.account,
           row.line.debit,
           row.line.credit,
-          req.body.category,
+          category,
           req.body.remark,
           row.transactionId,
           userId,
