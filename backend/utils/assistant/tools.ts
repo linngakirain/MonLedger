@@ -1,0 +1,303 @@
+import type { Pool } from 'pg'
+import { goalProgress } from '../../../shared/ledger/goalProgress.ts'
+import { convertAmount, unitRate } from '../../routes/ledger/rates.ts'
+
+export type AssistantLine = {
+  ts: string
+  debit: number
+  credit: number
+  category: string
+  currency: string
+}
+
+export type GoalRow = {
+  name: string
+  target: number
+  currency: string
+  completion: string
+  createdAt: string
+}
+
+function mapLines(
+  rows: {
+    ts: unknown
+    debit: unknown
+    credit: unknown
+    category: unknown
+    currency: unknown
+  }[],
+): AssistantLine[] {
+  return rows.map((row) => ({
+    ts: String(row.ts),
+    debit: Math.round(Number(row.debit) * 100) / 100,
+    credit: Math.round(Number(row.credit) * 100) / 100,
+    category: String(row.category),
+    currency: String(row.currency || 'HKD'),
+  }))
+}
+
+export function monthName(month: string) {
+  const year = Number(month.slice(0, 4))
+  const part = Number(month.slice(5, 7))
+  const names = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ]
+  return `${names[part - 1] ?? month} ${year}`
+}
+
+export function priorMonth(month: string) {
+  const year = Number(month.slice(0, 4))
+  const part = Number(month.slice(5, 7))
+  if (part <= 1) {
+    return `${year - 1}-12`
+  }
+  return `${year}-${String(part - 1).padStart(2, '0')}`
+}
+
+/** Convert lines to a single currency using one rate fetch per source currency. */
+export async function convertLines(
+  lines: AssistantLine[],
+  toCurrency: string,
+): Promise<{ ts: string; debit: number; credit: number }[] | null> {
+  const rates = new Map<string, number>()
+  for (const line of lines) {
+    if (rates.has(line.currency)) {
+      continue
+    }
+    const rate = await unitRate(line.currency, toCurrency)
+    if (rate == null) {
+      return null
+    }
+    rates.set(line.currency, rate)
+  }
+  return lines.map((line) => {
+    const amount = line.debit > 0 ? line.debit : -line.credit
+    const rate = rates.get(line.currency) ?? 1
+    const value = Math.round(amount * rate * 100) / 100
+    return {
+      ts: line.ts,
+      debit: value > 0 ? value : 0,
+      credit: value < 0 ? -value : 0,
+    }
+  })
+}
+
+export async function loadMonthLines(
+  db: Pool,
+  userId: number,
+  monthKey: string,
+  category?: string,
+): Promise<AssistantLine[]> {
+  const result =
+    category == null
+      ? await db.query(
+          `SELECT to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.debit, t.credit, t.category, w.currency
+           FROM transactions t
+           JOIN wallets w ON w.wallet_id = t.wallet_id
+           WHERE t.user_id = $1 AND to_char(t.ts, 'YYYYMM') = $2`,
+          [userId, monthKey],
+        )
+      : await db.query(
+          `SELECT to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.debit, t.credit, t.category, w.currency
+           FROM transactions t
+           JOIN wallets w ON w.wallet_id = t.wallet_id
+           WHERE t.user_id = $1 AND to_char(t.ts, 'YYYYMM') = $2 AND t.category = $3`,
+          [userId, monthKey, category],
+        )
+  return mapLines(result.rows)
+}
+
+export async function loadMonthsLines(
+  db: Pool,
+  userId: number,
+  monthKeys: string[],
+): Promise<AssistantLine[]> {
+  if (monthKeys.length === 0) {
+    return []
+  }
+  const result = await db.query(
+    `SELECT to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.debit, t.credit, t.category, w.currency
+     FROM transactions t
+     JOIN wallets w ON w.wallet_id = t.wallet_id
+     WHERE t.user_id = $1 AND to_char(t.ts, 'YYYYMM') = ANY($2::text[])`,
+    [userId, monthKeys],
+  )
+  return mapLines(result.rows)
+}
+
+export async function loadLinesSince(
+  db: Pool,
+  userId: number,
+  yyyymmdd: string,
+): Promise<AssistantLine[]> {
+  const result = await db.query(
+    `SELECT to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.debit, t.credit, t.category, w.currency
+     FROM transactions t
+     JOIN wallets w ON w.wallet_id = t.wallet_id
+     WHERE t.user_id = $1 AND to_char(t.ts, 'YYYYMMDD') >= $2`,
+    [userId, yyyymmdd],
+  )
+  return mapLines(result.rows)
+}
+
+export async function monthTotals(
+  lines: AssistantLine[],
+  currency: string,
+): Promise<{ moneyIn: number; moneyOut: number } | null> {
+  const converted = await convertLines(lines, currency)
+  if (converted == null) {
+    return null
+  }
+  let moneyIn = 0
+  let moneyOut = 0
+  for (const line of converted) {
+    moneyIn += line.debit
+    moneyOut += line.credit
+  }
+  return {
+    moneyIn: Math.round(moneyIn * 100) / 100,
+    moneyOut: Math.round(moneyOut * 100) / 100,
+  }
+}
+
+export async function categoryTotal(
+  lines: AssistantLine[],
+  currency: string,
+): Promise<number | null> {
+  const converted = await convertLines(lines, currency)
+  if (converted == null) {
+    return null
+  }
+  let total = 0
+  for (const line of converted) {
+    total += line.debit - line.credit
+  }
+  return Math.round(total * 100) / 100
+}
+
+export async function goalStatusFacts(
+  goal: GoalRow,
+  lines: AssistantLine[],
+  today: string,
+) {
+  if (goal.currency === '' || goal.completion === '') {
+    return { error: 'incomplete' as const }
+  }
+  const converted = await convertLines(lines, goal.currency)
+  if (converted == null) {
+    return { error: 'rates' as const }
+  }
+  const progress = goalProgress(goal, converted, today)
+  return {
+    error: null as null,
+    goal: goal.name,
+    currency: goal.currency,
+    target: goal.target,
+    saved: progress.saved,
+    reached: progress.reached,
+    deadlinePassed: progress.deadlinePassed,
+    likelihood: progress.likelihood,
+    requiredMonthly: progress.requiredMonthly,
+    projected: progress.projected,
+    daysLeft: progress.daysLeft,
+  }
+}
+
+export async function walletBalanceFacts(db: Pool, userId: number) {
+  const [walletRows, displayRows] = await Promise.all([
+    db.query(
+      `SELECT w.name, w.currency,
+              COALESCE((
+                SELECT SUM(t.debit - t.credit)
+                FROM transactions t
+                WHERE t.wallet_id = w.wallet_id
+              ), 0) AS balance
+       FROM wallets w
+       WHERE w.user_id = $1
+       ORDER BY w.wallet_id`,
+      [userId],
+    ),
+    db.query('SELECT display_currency FROM users WHERE user_id = $1', [
+      userId,
+    ]),
+  ])
+  const displayCurrency =
+    (displayRows.rows[0]?.display_currency as string | null) || 'HKD'
+  const wallets: {
+    name: string
+    balance: number
+    currency: string
+    displayBalance: number | null
+  }[] = []
+  for (const row of walletRows.rows) {
+    const balance = Math.round(Number(row.balance) * 100) / 100
+    const currency = (row.currency as string | null) || 'HKD'
+    const displayBalance = await convertAmount(balance, currency, displayCurrency)
+    if (displayBalance == null) {
+      return null
+    }
+    wallets.push({
+      name: String(row.name),
+      balance,
+      currency,
+      displayBalance,
+    })
+  }
+  return { displayCurrency, wallets }
+}
+
+export async function topCategoryFacts(
+  lines: AssistantLine[],
+  currency: string,
+  limit = 5,
+): Promise<{ name: string; spent: number }[] | null> {
+  const converted = await convertLines(lines, currency)
+  if (converted == null) {
+    return null
+  }
+  const spent = new Map<string, number>()
+  for (let i = 0; i < lines.length; i++) {
+    const credit = converted[i]?.credit ?? 0
+    if (credit <= 0) {
+      continue
+    }
+    const name = lines[i]?.category ?? ''
+    spent.set(name, Math.round(((spent.get(name) ?? 0) + credit) * 100) / 100)
+  }
+  return [...spent.entries()]
+    .map(([name, value]) => ({ name, spent: value }))
+    .sort((a, b) => b.spent - a.spent)
+    .slice(0, limit)
+}
+
+export async function spendVsPriorFacts(
+  currentLines: AssistantLine[],
+  priorLines: AssistantLine[],
+  currency: string,
+): Promise<{
+  currentOut: number
+  priorOut: number
+  delta: number
+} | null> {
+  const current = await monthTotals(currentLines, currency)
+  const prior = await monthTotals(priorLines, currency)
+  if (current == null || prior == null) {
+    return null
+  }
+  return {
+    currentOut: current.moneyOut,
+    priorOut: prior.moneyOut,
+    delta: Math.round((current.moneyOut - prior.moneyOut) * 100) / 100,
+  }
+}

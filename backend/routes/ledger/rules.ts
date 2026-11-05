@@ -7,7 +7,7 @@ import { StatusCode } from '@monledger/shared/types/statusCode'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { isUniqueViolation } from '#src/utils/database/postgresError'
-import { saveCategory } from './categories.ts'
+import { categoryExists } from './categories.ts'
 
 export async function listRules(req: ValidatedRequest<unknown>, res: Response) {
   if (req.user == null) {
@@ -35,8 +35,12 @@ export async function createRule(
   if (req.user == null) {
     return reject(res)
   }
+  if (!(await categoryExists(req.app.locals.db, req.user.userId, req.body.category))) {
+    return res
+      .status(StatusCode.BadRequest)
+      .json({ message: 'Choose a category from Settings first.' })
+  }
   try {
-    await saveCategory(req.app.locals.db, req.user.userId, req.body.category)
     await req.app.locals.db.query(
       `INSERT INTO category_rules(user_id, keyword, category)
        VALUES ($1, $2, $3)`,

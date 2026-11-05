@@ -1,30 +1,46 @@
 'use client'
 
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import type {
+  Category,
   CategoryRule,
   Transaction,
   Wallet,
 } from '@monledger/shared/schema/index'
 import { categoryForRemark } from '@monledger/shared/ledger/categoryRule'
+import { kindForDirection } from '@monledger/shared/ledger/categories'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
-import { CategoryInput } from '@/components/ui/category-input'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
+import { isMoneyAmount, sanitizeMoneyInput } from '@/lib/moneyInput'
 import { MonthPanel, monthTransactions } from '@/components/wallet/month-panel'
 import { TransactionList } from '@/components/wallet/transaction-list'
+import {
+  currencySelectOptions,
+  isSupportedCurrency,
+} from '@monledger/shared/ledger/currencies'
 
 function toInputTime(ts: string) {
   if (!/^\d{12}$/.test(ts)) {
     return ''
   }
   return `${ts.slice(0, 4)}-${ts.slice(4, 6)}-${ts.slice(6, 8)}T${ts.slice(8, 10)}:${ts.slice(10, 12)}`
+}
+
+function categoriesForDirection(
+  categories: Category[],
+  direction: 'in' | 'out',
+) {
+  const kind = kindForDirection(direction)
+  return categories.filter((item) => item.kind === kind)
 }
 
 export function WalletHistory({ walletId }: { walletId: string }) {
@@ -38,7 +54,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [renaming, setRenaming] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [rules, setRules] = useState<CategoryRule[]>([])
-  const [categories, setCategories] = useState<string[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [month, setMonth] = useState('')
   const [direction, setDirection] = useState<'in' | 'out'>('out')
   const [amount, setAmount] = useState('')
@@ -52,6 +68,8 @@ export function WalletHistory({ walletId }: { walletId: string }) {
   const [editingTransactionId, setEditingTransactionId] = useState<
     number | null
   >(null)
+  const [editMotionKey, setEditMotionKey] = useState(0)
+  const transactionFormRef = useRef<HTMLDivElement>(null)
 
   async function loadWallet() {
     if (!/^\d+$/.test(walletId)) {
@@ -104,7 +122,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setDraftCurrency(current.currency)
     setTransactions((await transactionResponse.json()) as Transaction[])
     setRules((await ruleResponse.json()) as CategoryRule[])
-    setCategories((await categoryResponse.json()) as string[])
+    setCategories((await categoryResponse.json()) as Category[])
     setMissing(false)
   }
 
@@ -156,6 +174,13 @@ export function WalletHistory({ walletId }: { walletId: string }) {
     setCategory(transaction.category)
     setRemark(transaction.remark)
     setTs(toInputTime(transaction.ts))
+    setEditMotionKey((key) => key + 1)
+    requestAnimationFrame(() => {
+      transactionFormRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      })
+    })
   }
 
   function cancelEdit() {
@@ -172,12 +197,16 @@ export function WalletHistory({ walletId }: { walletId: string }) {
       return
     }
     setFormError('')
-    if (!/^\d{1,8}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
-      setFormError('Enter an amount greater than 0.')
+    if (!isMoneyAmount(amount)) {
+      setFormError('Enter an amount greater than 0 (max 2 decimal places).')
       return
     }
     if (category.trim().length < 1) {
-      setFormError('Enter a category.')
+      setFormError('Choose a category.')
+      return
+    }
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(ts)) {
+      setFormError('Choose a time.')
       return
     }
     setSubmitting(true)
@@ -255,8 +284,16 @@ export function WalletHistory({ walletId }: { walletId: string }) {
       setFormError('Enter a wallet name.')
       return
     }
-    if (!/^[A-Za-z]{3}$/.test(draftCurrency)) {
-      setFormError('Enter a 3-letter currency.')
+    const nextCurrency = draftCurrency.trim().toUpperCase()
+    if (
+      !isSupportedCurrency(nextCurrency) &&
+      nextCurrency !== wallet?.currency
+    ) {
+      setFormError('Choose a currency from the list.')
+      return
+    }
+    if (!/^[A-Z]{3}$/.test(nextCurrency)) {
+      setFormError('Choose a currency from the list.')
       return
     }
     setSubmitting(true)
@@ -268,7 +305,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
         body: JSON.stringify({
           walletId: Number(walletId),
           name,
-          currency: draftCurrency.trim().toUpperCase(),
+          currency: nextCurrency,
         }),
       })
       if (response.status === 404) {
@@ -380,15 +417,19 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   className="h-11 w-full text-sm font-medium sm:w-56 lg:h-9"
                   onChange={(event) => setDraftName(event.target.value)}
                 />
-                <Input
+                <Select
                   id="wallet-currency"
                   aria-label="Currency"
                   value={draftCurrency}
-                  maxLength={3}
-                  autoCapitalize="characters"
                   className="h-11 w-full sm:w-28 lg:h-9"
                   onChange={(event) => setDraftCurrency(event.target.value)}
-                />
+                >
+                  {currencySelectOptions(draftCurrency).map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </Select>
                 <Button
                   type="submit"
                   className="h-11 w-full text-base sm:w-auto lg:h-9 lg:text-sm"
@@ -468,56 +509,71 @@ export function WalletHistory({ walletId }: { walletId: string }) {
             />
             <FormError message={formError} className="mt-4" />
             {editingId == null ? null : (
+              <div
+                ref={transactionFormRef}
+                key={`edit-${editMotionKey}`}
+                className="animate-edit-nudge"
+              >
               <form
                 className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
                 onSubmit={onSave}
               >
-                <Field label="Direction" htmlFor="direction-out">
-                  <div
-                    role="group"
-                    className="border-input grid h-12 grid-cols-2 border lg:h-10"
-                  >
-                    <button
-                      id="direction-out"
-                      type="button"
-                      aria-pressed={direction === 'out'}
-                      className={`h-full text-base lg:text-sm ${
-                        direction === 'out'
-                          ? 'bg-destructive/10 font-medium text-destructive'
-                          : 'bg-card'
-                      }`}
-                      onClick={() => setDirection('out')}
-                    >
-                      Money out
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={direction === 'in'}
-                      className={`border-input h-full border-l text-base lg:text-sm ${
-                        direction === 'in'
-                          ? 'bg-foreground font-medium text-background'
-                          : 'bg-card'
-                      }`}
-                      onClick={() => setDirection('in')}
-                    >
-                      Money in
-                    </button>
-                  </div>
+                <Field label="Income / Expense" htmlFor="direction-out">
+                  <SegmentedControl
+                    value={direction}
+                    aria-label="Income or expense"
+                    options={[
+                      { value: 'out', label: 'Expense', id: 'direction-out' },
+                      { value: 'in', label: 'Income' },
+                    ]}
+                    onChange={(next) => {
+                      setDirection(next)
+                      const options = categoriesForDirection(categories, next)
+                      if (!options.some((item) => item.name === category)) {
+                        setCategory('')
+                      }
+                    }}
+                  />
                 </Field>
                 <Field label="Category" htmlFor="category">
-                  <CategoryInput
+                  <Select
                     id="category"
                     value={category}
-                    categories={categories}
-                    onChange={setCategory}
-                  />
+                    disabled={
+                      categoriesForDirection(categories, direction).length ===
+                        0 && category.length === 0
+                    }
+                    onChange={(event) => setCategory(event.target.value)}
+                  >
+                    <option value="">
+                      {categoriesForDirection(categories, direction).length ===
+                      0
+                        ? 'Add categories in Settings'
+                        : 'Select a category'}
+                    </option>
+                    {category.length > 0 &&
+                    !categoriesForDirection(categories, direction).some(
+                      (item) => item.name === category,
+                    ) ? (
+                      <option value={category}>{category}</option>
+                    ) : null}
+                    {categoriesForDirection(categories, direction).map(
+                      (item) => (
+                        <option key={item.name} value={item.name}>
+                          {item.name}
+                        </option>
+                      ),
+                    )}
+                  </Select>
                 </Field>
                 <Field label="Amount" htmlFor="amount">
                   <Input
                     id="amount"
                     inputMode="decimal"
                     value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
+                    onChange={(event) =>
+                      setAmount(sanitizeMoneyInput(event.target.value))
+                    }
                   />
                 </Field>
                 <Field label="Time" htmlFor="ts">
@@ -538,7 +594,12 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                       const next = event.target.value
                       setRemark(next)
                       const matched = categoryForRemark(next, rules)
-                      if (matched != null) {
+                      if (
+                        matched != null &&
+                        categoriesForDirection(categories, direction).some(
+                          (item) => item.name === matched,
+                        )
+                      ) {
                         setCategory(matched)
                       }
                     }}
@@ -550,7 +611,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                     className="h-12 text-base lg:h-9 lg:text-sm"
                     disabled={submitting}
                   >
-                    Save transaction
+                    Update transaction
                   </Button>
                   <button
                     type="button"
@@ -562,6 +623,7 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                   </button>
                 </div>
               </form>
+              </div>
             )}
             <TransactionList
               transactions={postedThisMonth}

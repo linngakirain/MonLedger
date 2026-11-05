@@ -8,6 +8,8 @@ import {
   WalletPostSchema,
   AssistantPostSchema,
   AutofillPostSchema,
+  CategoryPatchSchema,
+  CategoryPostSchema,
   CategoryRulePostSchema,
 } from '@monledger/shared/schema/index'
 import { Router } from 'express'
@@ -20,7 +22,12 @@ import {
   listTransactions,
   updateTransaction,
 } from './transactions.ts'
-import { listCategories } from './categories.ts'
+import {
+  createCategory,
+  deleteCategory,
+  listCategories,
+  updateCategories,
+} from './categories.ts'
 import { convertRates } from './rates.ts'
 import { askAssistant } from './assistant.ts'
 import { autofillTransaction } from './autofill.ts'
@@ -37,6 +44,19 @@ export const router = Router()
 
 router.get('/wallets', requireRoleMinimum('basic'), listWallets)
 router.get('/categories', requireRoleMinimum('basic'), listCategories)
+router.post(
+  '/categories',
+  requireRoleMinimum('basic'),
+  requireBody(CategoryPostSchema),
+  createCategory,
+)
+router.patch(
+  '/categories',
+  requireRoleMinimum('basic'),
+  requireBody(CategoryPatchSchema),
+  updateCategories,
+)
+router.delete('/categories', requireRoleMinimum('basic'), deleteCategory)
 router.get('/rules', requireRoleMinimum('basic'), listRules)
 router.post(
   '/rules',

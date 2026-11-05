@@ -222,7 +222,10 @@ export function Summary() {
         onSignOut={signOut}
       />
       <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6">
-        <h1 className="text-sm font-medium">Summary</h1>
+        <h1 className="text-base font-bold tracking-tight">Summary</h1>
+        <p className="text-muted-foreground mt-1 text-sm font-medium">
+          Income, spending, and trends
+        </p>
         <FormError message={formError} className="mt-4" />
         {month === '' || shownMonth == null ? null : shownMonth.failed ? (
           <p className="text-muted-foreground mt-6 text-sm">
@@ -235,6 +238,7 @@ export function Summary() {
               month={month}
               onMonth={setMonth}
               currency={displayCurrency}
+              layout="summary"
             />
           </div>
         )}

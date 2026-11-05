@@ -27,6 +27,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-income: var(--income);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -64,6 +65,7 @@
   --accent: oklch(0.94 0.008 250);
   --accent-foreground: oklch(0.24 0.03 255);
   --destructive: oklch(0.55 0.2 25);
+  --income: oklch(0.52 0.14 145);
   --border: oklch(0.88 0.012 250);
   --input: oklch(0.88 0.012 250);
   --ring: oklch(0.708 0 0);
@@ -99,6 +101,7 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --income: oklch(0.72 0.15 145);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -126,5 +129,29 @@
   }
   html {
     @apply font-sans;
+    scrollbar-gutter: stable;
   }
+}
+
+@keyframes edit-nudge {
+  0% {
+    opacity: 0.55;
+    transform: perspective(600px) rotateX(8deg) scale(0.985);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent);
+  }
+  40% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(-2deg) scale(1.01);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 28%, transparent);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg) scale(1);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent);
+  }
+}
+
+.animate-edit-nudge {
+  transform-origin: center top;
+  animation: edit-nudge 0.45s ease-out;
 }

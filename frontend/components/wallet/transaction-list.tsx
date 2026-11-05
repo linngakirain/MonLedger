@@ -120,7 +120,7 @@ export function TransactionList({
                 </span>
                 <span
                   className={`shrink-0 text-right tabular-nums ${
-                    lineAmount < 0 ? 'text-destructive' : ''
+                    lineAmount < 0 ? 'text-destructive' : 'text-income'
                   }`}
                 >
                   {formatMoney(lineAmount)}
@@ -132,6 +132,30 @@ export function TransactionList({
                   {transaction.remark}
                 </p>
               ) : null}
+              <div className="mt-2 flex items-center gap-4">
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onEdit(transaction)
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="text-destructive inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void onDelete(transaction.entryId)
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  Delete
+                </button>
+              </div>
             </li>
           )
         })}
@@ -140,12 +164,13 @@ export function TransactionList({
         <table className="w-full table-fixed border-collapse text-left text-sm">
           <thead className="text-muted-foreground border-b text-xs uppercase">
             <tr>
-              <th className="w-[28%] py-2 pr-4 text-left font-medium">Time</th>
-              <th className="w-[22%] py-2 pr-4 text-left font-medium">
+              <th className="w-[24%] py-2 pr-4 text-left font-medium">Time</th>
+              <th className="w-[20%] py-2 pr-4 text-left font-medium">
                 Category
               </th>
-              <th className="w-52 py-2 pr-16 text-right font-medium">Amount</th>
-              <th className="py-2 pl-8 text-left font-medium">Remark</th>
+              <th className="w-40 py-2 pr-8 text-right font-medium">Amount</th>
+              <th className="py-2 pl-4 text-left font-medium">Remark</th>
+              <th className="w-28 py-2 pl-4 text-right font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -171,16 +196,42 @@ export function TransactionList({
                     {transaction.category}
                   </td>
                   <td
-                    className={`w-52 py-3 pr-16 text-right tabular-nums ${
+                    className={`w-40 py-3 pr-8 text-right tabular-nums ${
                       selected ? 'bg-muted' : ''
-                    } ${lineAmount < 0 ? 'text-destructive' : ''}`}
+                    } ${lineAmount < 0 ? 'text-destructive' : 'text-income'}`}
                   >
                     {formatMoney(lineAmount)}
                   </td>
                   <td
-                    className={`truncate py-3 pl-8 text-left ${selected ? 'bg-muted' : ''}`}
+                    className={`truncate py-3 pl-4 text-left ${selected ? 'bg-muted' : ''}`}
                   >
                     {transaction.remark}
+                  </td>
+                  <td
+                    className={`py-3 pl-4 text-right ${selected ? 'bg-muted' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onEdit(transaction)
+                      }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="text-destructive ml-3 inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void onDelete(transaction.entryId)
+                      }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               )

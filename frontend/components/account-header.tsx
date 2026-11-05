@@ -1,8 +1,9 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { AccountSettingsDialog } from '@/components/account-settings-dialog'
 
 export function AccountHeader({
   username,
@@ -14,6 +15,7 @@ export function AccountHeader({
   onSignOut: () => void
 }) {
   const pathname = usePathname()
+  const [accountOpen, setAccountOpen] = useState(false)
   const onHome = pathname === '/home' || pathname.startsWith('/wallets')
   const onSummary = pathname === '/summary'
   const onGoals = pathname === '/goals'
@@ -21,6 +23,8 @@ export function AccountHeader({
   const onSettings = pathname === '/settings'
   const currentClass = (current: boolean) =>
     current ? 'font-medium' : 'text-primary-foreground/35'
+  const navLinkClass = (current: boolean) =>
+    `hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:underline lg:inline-flex ${currentClass(current)}`
   return (
     <>
       <header className="bg-primary text-primary-foreground sticky top-0 z-30 flex items-center justify-between gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
@@ -34,7 +38,7 @@ export function AccountHeader({
           <Link
             href="/home"
             aria-current={onHome ? 'page' : undefined}
-            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onHome)}`}
+            className={navLinkClass(onHome)}
           >
             <HomeIcon />
             Home
@@ -42,7 +46,7 @@ export function AccountHeader({
           <Link
             href="/summary"
             aria-current={onSummary ? 'page' : undefined}
-            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onSummary)}`}
+            className={navLinkClass(onSummary)}
           >
             <SummaryIcon />
             Summary
@@ -50,7 +54,7 @@ export function AccountHeader({
           <Link
             href="/goals"
             aria-current={onGoals ? 'page' : undefined}
-            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onGoals)}`}
+            className={navLinkClass(onGoals)}
           >
             <GoalsIcon />
             Goals
@@ -58,7 +62,7 @@ export function AccountHeader({
           <Link
             href="/assistant"
             aria-current={onAssistant ? 'page' : undefined}
-            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onAssistant)}`}
+            className={navLinkClass(onAssistant)}
           >
             <AssistantIcon />
             Assistant
@@ -66,19 +70,34 @@ export function AccountHeader({
           <Link
             href="/settings"
             aria-current={onSettings ? 'page' : undefined}
-            className={`hidden min-h-11 items-center gap-1.5 px-2 text-sm underline-offset-4 hover:underline lg:inline-flex ${currentClass(onSettings)}`}
+            className={navLinkClass(onSettings)}
           >
             <SettingsIcon />
             Settings
           </Link>
         </div>
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="text-primary-foreground/75 min-w-0 truncate text-sm">
-            {username}
-          </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="relative min-w-0">
+            <button
+              type="button"
+              title="User account settings"
+              aria-expanded={accountOpen}
+              aria-haspopup="dialog"
+              className="bg-primary-foreground/15 hover:bg-primary-foreground/25 text-primary-foreground min-w-0 truncate px-3 py-2 text-sm font-medium"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => setAccountOpen((open) => !open)}
+            >
+              {username}
+            </button>
+            <AccountSettingsDialog
+              open={accountOpen}
+              username={username}
+              onClose={() => setAccountOpen(false)}
+            />
+          </div>
           <button
             type="button"
-            className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium whitespace-nowrap underline-offset-4 hover:underline"
+            className="border-primary-foreground/40 text-primary-foreground hover:bg-primary-foreground/10 inline-flex shrink-0 items-center border px-3 py-2 text-sm font-medium whitespace-nowrap"
             disabled={submitting}
             onClick={onSignOut}
           >

@@ -9,10 +9,17 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
+import { isMoneyAmount, sanitizeMoneyInput } from '@/lib/moneyInput'
 import { goalProgress } from '@monledger/shared/ledger/goalProgress'
 import { savingScenario } from '@monledger/shared/ledger/whatIf'
+import {
+  DEFAULT_CURRENCY,
+  currencySelectOptions,
+  isSupportedCurrency,
+} from '@monledger/shared/ledger/currencies'
 
 function money(amount: number, currency: string) {
   return `${formatMoney(amount)} ${currency}`
@@ -101,7 +108,9 @@ function AmountSlider({
           aria-label={category === '' ? 'Amount' : `${category} amount`}
           value={value}
           className="border-input box-border h-10 w-full min-w-0 border-l bg-transparent px-2 text-right text-sm tabular-nums outline-none lg:col-span-4"
-          onChange={(event) => onAmount(event.target.value)}
+          onChange={(event) =>
+            onAmount(sanitizeMoneyInput(event.target.value))
+          }
         />
       </div>
       <input
@@ -138,7 +147,7 @@ export function Goals() {
   const [adjustments, setAdjustments] = useState<AdjustableLine[]>([])
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
-  const [currency, setCurrency] = useState('')
+  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY)
   const [completion, setCompletion] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draftName, setDraftName] = useState('')
@@ -183,7 +192,10 @@ export function Goals() {
           router.replace('/')
           return
         }
-        const body = (await response.json()) as { username: string }
+        const body = (await response.json()) as {
+          username: string
+          displayCurrency: string
+        }
         if (cancelled) {
           return
         }
@@ -191,6 +203,11 @@ export function Goals() {
         const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
         setToday(local.toISOString().slice(0, 10))
         setUsername(body.username)
+        setCurrency(
+          isSupportedCurrency(body.displayCurrency)
+            ? body.displayCurrency
+            : DEFAULT_CURRENCY,
+        )
         await loadGoals()
         if (!cancelled) {
           setReady(true)
@@ -361,11 +378,14 @@ export function Goals() {
   }, [goals, transactions, wallets, today])
 
   function validTarget(value: string) {
-    return /^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0
+    return isMoneyAmount(value)
   }
 
   function validCurrency(value: string) {
-    return /^[A-Za-z]{3}$/.test(value)
+    return (
+      isSupportedCurrency(value) ||
+      /^[A-Z]{3}$/.test(value.trim().toUpperCase())
+    )
   }
 
   function validDate(value: string) {
@@ -449,7 +469,7 @@ export function Goals() {
       }
       setName('')
       setTarget('')
-      setCurrency('')
+      setCurrency(DEFAULT_CURRENCY)
       setCompletion('')
       await loadGoals()
     } catch {
@@ -601,7 +621,10 @@ export function Goals() {
         onSignOut={signOut}
       />
       <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <h1 className="text-sm font-medium">Goals</h1>
+        <h1 className="text-base font-bold tracking-tight">Goals</h1>
+        <p className="text-muted-foreground mt-1 text-sm font-medium">
+          Targets and progress
+        </p>
         <form
           className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
           onSubmit={onCreate}
@@ -614,22 +637,28 @@ export function Goals() {
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label="Target" htmlFor="goal-target">
+          <Field label="Target amount" htmlFor="goal-target">
             <Input
               id="goal-target"
               inputMode="decimal"
               value={target}
-              onChange={(event) => setTarget(event.target.value)}
+              onChange={(event) =>
+                setTarget(sanitizeMoneyInput(event.target.value))
+              }
             />
           </Field>
           <Field label="Currency" htmlFor="goal-currency">
-            <Input
+            <Select
               id="goal-currency"
               value={currency}
-              maxLength={3}
-              autoCapitalize="characters"
               onChange={(event) => setCurrency(event.target.value)}
-            />
+            >
+              {currencySelectOptions(currency).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Completion" htmlFor="goal-completion">
             <Input
@@ -692,7 +721,7 @@ export function Goals() {
                         />
                       </Field>
                       <Field
-                        label="Target"
+                        label="Target amount"
                         htmlFor={`edit-target-${goal.goalId}`}
                       >
                         <Input
@@ -700,7 +729,9 @@ export function Goals() {
                           inputMode="decimal"
                           value={draftTarget}
                           onChange={(event) =>
-                            setDraftTarget(event.target.value)
+                            setDraftTarget(
+                              sanitizeMoneyInput(event.target.value),
+                            )
                           }
                         />
                       </Field>
@@ -708,15 +739,19 @@ export function Goals() {
                         label="Currency"
                         htmlFor={`edit-currency-${goal.goalId}`}
                       >
-                        <Input
+                        <Select
                           id={`edit-currency-${goal.goalId}`}
                           value={draftCurrency}
-                          maxLength={3}
-                          autoCapitalize="characters"
                           onChange={(event) =>
                             setDraftCurrency(event.target.value)
                           }
-                        />
+                        >
+                          {currencySelectOptions(draftCurrency).map((code) => (
+                            <option key={code} value={code}>
+                              {code}
+                            </option>
+                          ))}
+                        </Select>
                       </Field>
                       <Field
                         label="Completion"
@@ -752,7 +787,7 @@ export function Goals() {
                   ) : anotherTrial ? (
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
+                        <p className="truncate text-base font-bold tracking-tight">
                           {goal.name}
                         </p>
                         <p className="text-muted-foreground mt-1 text-sm tabular-nums">
@@ -766,46 +801,48 @@ export function Goals() {
                         </p>
                       </div>
                       {goal.currency === '' || goal.completion === '' ? null : (
-                        <button
-                          type="button"
-                          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline-offset-4 hover:underline"
-                          onClick={() => openTrial(goal)}
-                        >
-                          What if
-                        </button>
+                        <div className="group relative shrink-0">
+                          <Button
+                            type="button"
+                            className="h-10"
+                            onClick={() => openTrial(goal)}
+                          >
+                            Scenario
+                          </Button>
+                          <span
+                            role="tooltip"
+                            className="bg-foreground text-background pointer-events-none absolute top-full right-0 z-20 mt-2 hidden w-56 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
+                          >
+                            Preview how changing monthly savings or spending
+                            would affect this goal—without saving changes.
+                          </span>
+                        </div>
                       )}
                     </div>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <h2 className="max-w-full min-w-0 truncate text-sm font-medium">
+                      <div className="flex items-start justify-between gap-3">
+                        <h2 className="min-w-0 flex-1 truncate text-base font-bold tracking-tight">
                           {goal.name}
                         </h2>
-                        <button
-                          type="button"
-                          aria-label={`Edit ${goal.name}`}
-                          className="inline-flex size-11 cursor-pointer items-center justify-center"
-                          onClick={() => beginEdit(goal)}
-                        >
-                          <svg
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                            className="size-4"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            type="button"
+                            className="h-10"
+                            aria-label={`Edit ${goal.name}`}
+                            onClick={() => beginEdit(goal)}
                           >
-                            <path d="M9.5 2.5l4 4L6 14H2v-4L9.5 2.5z" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="text-destructive inline-flex min-h-11 cursor-pointer items-center text-sm font-medium underline-offset-4 hover:underline"
-                          disabled={submitting}
-                          onClick={() => onDelete(goal.goalId)}
-                        >
-                          Delete
-                        </button>
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            className="bg-destructive hover:bg-destructive/90 h-10 text-white"
+                            disabled={submitting}
+                            onClick={() => onDelete(goal.goalId)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
                       </div>
                       <p className="text-muted-foreground mt-1 text-sm">
                         {goal.currency === '' || goal.completion === ''
@@ -920,15 +957,30 @@ export function Goals() {
                             }
                           >
                             {trialOpen ? (
-                              <h3 className="text-sm font-medium">What if</h3>
+                              <h3 className="text-base font-bold tracking-tight">
+                                Scenario
+                              </h3>
                             ) : null}
-                            <button
-                              type="button"
-                              className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                              onClick={() => openTrial(goal)}
-                            >
-                              {trialOpen ? 'Close' : 'What if'}
-                            </button>
+                            <div className="group relative">
+                              <Button
+                                type="button"
+                                variant={trialOpen ? 'outline' : 'default'}
+                                className="h-10"
+                                onClick={() => openTrial(goal)}
+                              >
+                                {trialOpen ? 'Close' : 'Scenario'}
+                              </Button>
+                              {trialOpen ? null : (
+                                <span
+                                  role="tooltip"
+                                  className="bg-foreground text-background pointer-events-none absolute top-full left-0 z-20 mt-2 hidden w-56 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
+                                >
+                                  Preview how changing monthly savings or
+                                  spending would affect this goal—without saving
+                                  changes.
+                                </span>
+                              )}
+                            </div>
                           </div>
                           {trialGoalId !== goal.goalId ? null : scenario ==
                             null ? (
