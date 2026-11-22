@@ -1,6 +1,6 @@
 import pg from 'pg'
 import { read } from 'read'
-import { hash } from 'node-argon2'
+import argon2 from 'argon2'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 
@@ -76,7 +76,7 @@ async function main() {
     password: string,
     role: 'premium' | 'basic',
   ) => {
-    const passwordHash = await hash(password)
+    const passwordHash = await argon2.hash(password)
     await db.query(
       'INSERT INTO users(username, password_hash, role) VALUES ($1, $2, $3)',
       [username, passwordHash, role],

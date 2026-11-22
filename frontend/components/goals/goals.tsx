@@ -884,9 +884,6 @@ export function Goals() {
                               : progress.deadlinePassed
                                 ? 'Deadline passed'
                                 : `${percent(progress.likelihood)} likely`}
-                            <span className="text-muted-foreground ml-2 text-xs tracking-[0.14em] uppercase">
-                              Fixme
-                            </span>
                           </p>
                           {trialOpen ? null : (
                             <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">

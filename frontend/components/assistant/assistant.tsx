@@ -172,6 +172,64 @@ function AdviceModeIcon() {
   )
 }
 
+const NUMBERS_MODE_BLURB =
+  'Look up in and out, category totals, wallet balances, top spending, spend vs last month, or goal progress.'
+const ADVICE_MODE_BLURB =
+  'Ask how to reach a saving goal. Answers use your goal progress and recent spending—not a raw ledger dump.'
+
+const NUMBERS_CHIPS = [
+  'In & out this month',
+  'Top categories',
+  'Wallet balances',
+  'Spend vs last month',
+] as const
+
+const ADVICE_CHIPS = [
+  'Am I on track?',
+  'What should I cut?',
+  'How much do I need monthly?',
+] as const
+
+function monthLabelFromYm(month: string) {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    return month
+  }
+  const date = new Date(`${month}-01T12:00:00`)
+  if (Number.isNaN(date.getTime())) {
+    return month
+  }
+  return date.toLocaleString(undefined, { month: 'long', year: 'numeric' })
+}
+
+function provenanceForTurn(turn: AssistantTurn, sessionMonth: string) {
+  const presentation = turn.presentation
+  if (presentation == null) {
+    return `Based on ${monthLabelFromYm(sessionMonth)}`
+  }
+  if (presentation.kind === 'month_summary') {
+    return `Based on ${presentation.monthLabel} · ${presentation.currency}`
+  }
+  if (presentation.kind === 'category_total') {
+    return `Based on ${presentation.monthLabel} · ${presentation.currency}`
+  }
+  if (presentation.kind === 'top_categories') {
+    return `Based on ${presentation.monthLabel} · ${presentation.currency}`
+  }
+  if (presentation.kind === 'spend_vs_prior') {
+    return `Based on ${presentation.currentLabel} · ${presentation.currency}`
+  }
+  if (presentation.kind === 'wallet_balances') {
+    return `Based on wallet balances · ${presentation.displayCurrency}`
+  }
+  if (presentation.kind === 'goal_status') {
+    return `Based on goal “${presentation.goal.name}” · ${presentation.goal.currency}`
+  }
+  if (presentation.kind === 'advice') {
+    return `Based on ${presentation.monthLabel} · ${presentation.displayCurrency}`
+  }
+  return `Based on ${monthLabelFromYm(sessionMonth)}`
+}
+
 function ModeToggle({
   mode,
   disabled,
@@ -183,45 +241,184 @@ function ModeToggle({
 }) {
   const advice = mode === 'advice'
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={advice}
-      aria-label={
-        advice ? 'Advice mode. Switch to Numbers' : 'Numbers mode. Switch to Advice'
-      }
-      disabled={disabled}
-      className="border-input bg-muted relative inline-flex h-10 w-[7.75rem] shrink-0 items-center rounded-full border px-1"
-      onClick={() => onChange(advice ? 'numbers' : 'advice')}
-    >
-      <span
-        aria-hidden
-        className={`bg-card text-foreground absolute top-1 flex size-8 items-center justify-center rounded-full shadow-sm transition-[left] duration-200 ease-out ${
-          advice ? 'left-[calc(100%-2.25rem)]' : 'left-1'
-        }`}
+    <div className="group relative shrink-0">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={advice}
+        aria-label={
+          advice
+            ? 'Advice mode. Switch to Numbers'
+            : 'Numbers mode. Switch to Advice'
+        }
+        disabled={disabled}
+        className="border-input bg-muted relative inline-flex h-10 w-[7.75rem] items-center rounded-full border px-1"
+        onClick={() => onChange(advice ? 'numbers' : 'advice')}
       >
-        {advice ? <AdviceModeIcon /> : <NumbersModeIcon />}
-      </span>
+        <span
+          aria-hidden
+          className={`bg-card text-foreground absolute top-1 flex size-8 items-center justify-center rounded-full shadow-sm transition-[left] duration-200 ease-out ${
+            advice ? 'left-[calc(100%-2.25rem)]' : 'left-1'
+          }`}
+        >
+          {advice ? <AdviceModeIcon /> : <NumbersModeIcon />}
+        </span>
+        <span
+          className={`text-foreground w-full text-center text-xs font-medium transition-[padding] duration-200 ${
+            advice ? 'pr-9' : 'pl-9'
+          }`}
+        >
+          {advice ? 'Advice' : 'Numbers'}
+        </span>
+      </button>
       <span
-        className={`text-foreground w-full text-center text-xs font-medium transition-[padding] duration-200 ${
-          advice ? 'pr-9' : 'pl-9'
-        }`}
+        role="tooltip"
+        className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-56 -translate-x-1/2 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
       >
-        {advice ? 'Advice' : 'Numbers'}
+        {advice ? (
+          <>
+            <span className="font-semibold">Switch to Numbers</span>
+            <span className="mt-1 block opacity-90">{NUMBERS_MODE_BLURB}</span>
+          </>
+        ) : (
+          <>
+            <span className="font-semibold">Switch to Advice</span>
+            <span className="mt-1 block opacity-90">{ADVICE_MODE_BLURB}</span>
+          </>
+        )}
       </span>
-    </button>
+    </div>
   )
 }
 
-function TurnResult({ turn }: { turn: AssistantTurn }) {
+function splitSentences(text: string) {
+  const trimmed = text.trim()
+  if (trimmed.length === 0) {
+    return [] as string[]
+  }
+  const parts = trimmed.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
+  if (parts == null) {
+    return [trimmed]
+  }
+  return parts.map((part) => part.trim()).filter((part) => part.length > 0)
+}
+
+function parseNumberedItems(text: string) {
+  const lines = text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (lines.length < 2) {
+    return null
+  }
+  const items: string[] = []
+  for (const line of lines) {
+    const match = line.match(/^\d+[.)]\s+(.+)$/)
+    if (match == null || match[1] == null) {
+      return null
+    }
+    items.push(match[1].trim())
+  }
+  return items.length >= 2 ? items : null
+}
+
+function FormattedReply({ reply }: { reply: string }) {
+  const numbered = parseNumberedItems(reply)
+
+  if (numbered != null) {
+    return (
+      <ol className="list-decimal space-y-2 pl-5 text-base leading-relaxed text-foreground">
+        {numbered.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ol>
+    )
+  }
+
+  const blocks = reply
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0)
+
+  if (blocks.length <= 1) {
+    const sentences = splitSentences(blocks[0] ?? reply)
+    const [lead, ...rest] = sentences
+    return (
+      <div className="space-y-2">
+        {lead != null ? (
+          <p className="text-base font-semibold leading-relaxed tracking-tight text-foreground">
+            {lead}
+          </p>
+        ) : null}
+        {rest.length > 0 ? (
+          <p className="text-sm leading-relaxed text-foreground/80">
+            {rest.join(' ')}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  const [first, ...restBlocks] = blocks
+  const sentences = splitSentences(first ?? '')
+  const [lead, ...rest] = sentences
   return (
-    <div className="space-y-4">
-      <p className="whitespace-pre-wrap text-sm font-normal leading-relaxed">
-        {turn.reply}
-      </p>
-      {turn.presentation != null ? (
-        <AssistantPresentationView presentation={turn.presentation} />
+    <div className="space-y-3">
+      {lead != null ? (
+        <p className="text-base font-semibold leading-relaxed tracking-tight text-foreground">
+          {lead}
+          {rest.length > 0 ? (
+            <span className="font-normal text-foreground/80">
+              {' '}
+              {rest.join(' ')}
+            </span>
+          ) : null}
+        </p>
       ) : null}
+      {restBlocks.map((block) => (
+        <p
+          key={block.slice(0, 48)}
+          className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/80"
+        >
+          {block}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function TurnResult({
+  turn,
+  sessionMonth,
+}: {
+  turn: AssistantTurn
+  sessionMonth: string
+}) {
+  const hasPresentation = turn.presentation != null
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-muted-foreground text-sm leading-snug">
+          {turn.question}
+        </p>
+        {turn.mode === 'advice' &&
+        turn.goalName != null &&
+        turn.goalName.length > 0 ? (
+          <p className="text-muted-foreground mt-1 text-xs">
+            Goal · {turn.goalName}
+          </p>
+        ) : null}
+      </div>
+
+      <FormattedReply reply={turn.reply} />
+
+      {hasPresentation ? (
+        <AssistantPresentationView presentation={turn.presentation!} />
+      ) : null}
+
+      <p className="text-muted-foreground text-xs font-normal">
+        {provenanceForTurn(turn, sessionMonth)}
+      </p>
     </div>
   )
 }
@@ -489,6 +686,27 @@ export function Assistant() {
           </div>
         </div>
         <div className="mt-6 space-y-4">
+          <div className="border-border bg-muted/30 border px-4 py-3">
+            <p className="text-base font-bold tracking-tight">
+              {mode === 'numbers' ? 'Numbers mode' : 'Advice mode'}
+            </p>
+            <p className="text-muted-foreground mt-1 text-sm leading-snug">
+              {mode === 'numbers' ? NUMBERS_MODE_BLURB : ADVICE_MODE_BLURB}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(mode === 'numbers' ? NUMBERS_CHIPS : ADVICE_CHIPS).map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={submitting}
+                className="border-border text-foreground hover:bg-muted disabled:opacity-50 border px-3 py-1.5 text-left text-sm"
+                onClick={() => setQuestion(chip)}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
           <form
             className="border-border bg-card overflow-hidden border"
             onSubmit={onAsk}
@@ -496,44 +714,26 @@ export function Assistant() {
             <label htmlFor="assistant-question" className="sr-only">
               Question
             </label>
-            <div className="relative">
-              {question.trim().length === 0 ? (
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 space-y-1.5 px-4 py-3"
-                >
-                  <p className="text-primary/65 text-sm font-semibold tracking-tight">
-                    {mode === 'numbers' ? 'Numbers mode' : 'Advice mode'}
-                  </p>
-                  <p className="text-primary/45 text-sm leading-snug italic">
-                    {mode === 'numbers'
-                      ? 'Look up in and out, category totals, wallet balances, top spending, spend vs last month, or goal progress.'
-                      : 'Ask how to reach a saving goal. Answers use your goal progress and recent spending—not a raw ledger dump.'}
-                  </p>
-                  <p className="text-primary/35 pt-1 text-sm">
-                    {mode === 'numbers'
-                      ? 'Ask about spending, income, wallets, or goals…'
-                      : 'Ask how to reach your saving goal…'}
-                  </p>
-                </div>
-              ) : null}
-              <textarea
-                id="assistant-question"
-                value={question}
-                maxLength={200}
-                disabled={submitting}
-                rows={5}
-                placeholder=""
-                className="text-foreground relative z-10 w-full resize-none border-0 bg-transparent px-4 py-3 text-sm outline-none focus-visible:ring-0"
-                onChange={(event) => setQuestion(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    event.currentTarget.form?.requestSubmit()
-                  }
-                }}
-              />
-            </div>
+            <textarea
+              id="assistant-question"
+              value={question}
+              maxLength={200}
+              disabled={submitting}
+              rows={4}
+              placeholder={
+                mode === 'numbers'
+                  ? 'Ask about spending, income, wallets, or goals…'
+                  : 'Ask how to reach your saving goal…'
+              }
+              className="placeholder:text-muted-foreground text-foreground w-full resize-none border-0 bg-transparent px-4 py-3 text-sm outline-none focus-visible:ring-0"
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
+            />
             <div className="flex items-center justify-end gap-2 px-3 py-2">
               <ModeToggle
                 mode={mode}
@@ -607,7 +807,7 @@ export function Assistant() {
           ) : null}
           {activeTurn != null && !historyOpen ? (
             <div className="border-border border p-4">
-              <TurnResult turn={activeTurn} />
+              <TurnResult turn={activeTurn} sessionMonth={month} />
             </div>
           ) : null}
         </div>

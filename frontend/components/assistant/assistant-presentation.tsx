@@ -10,6 +10,8 @@ const titleClass = 'text-base font-bold tracking-tight text-foreground'
 const subtitleClass = 'text-sm font-medium text-muted-foreground'
 const bodyClass = 'text-sm font-normal text-foreground'
 const metaClass = 'text-xs font-normal text-muted-foreground'
+const metricClass =
+  'mt-1 text-xl font-bold tabular-nums tracking-tight lg:text-2xl'
 
 function TotalsRow({
   moneyIn,
@@ -32,36 +34,25 @@ function TotalsRow({
       <dl className={cn('grid grid-cols-3 gap-3', bodyClass, 'mt-3')}>
         <div>
           <dt className={subtitleClass}>In</dt>
-          <dd
-            className={cn(
-              bodyClass,
-              'text-income mt-1 tabular-nums font-medium',
-            )}
-          >
-            {formatMoney(moneyIn)} {currency}
+          <dd className={cn(metricClass, 'text-income')}>
+            {formatMoney(moneyIn)}{' '}
+            <span className="text-sm font-medium">{currency}</span>
           </dd>
         </div>
         <div>
           <dt className={subtitleClass}>Out</dt>
-          <dd
-            className={cn(
-              bodyClass,
-              'text-destructive mt-1 tabular-nums font-medium',
-            )}
-          >
-            {formatMoney(moneyOut)} {currency}
+          <dd className={cn(metricClass, 'text-destructive')}>
+            {formatMoney(moneyOut)}{' '}
+            <span className="text-sm font-medium">{currency}</span>
           </dd>
         </div>
         <div>
           <dt className={subtitleClass}>Net</dt>
           <dd
-            className={cn(
-              bodyClass,
-              'mt-1 tabular-nums font-medium',
-              net < 0 ? 'text-destructive' : null,
-            )}
+            className={cn(metricClass, net < 0 ? 'text-destructive' : null)}
           >
-            {formatMoney(net)} {currency}
+            {formatMoney(net)}{' '}
+            <span className="text-sm font-medium">{currency}</span>
           </dd>
         </div>
       </dl>
@@ -114,9 +105,12 @@ function GoalMeter({
     <div>
       <h2 className={titleClass}>{goal.name}</h2>
       <p className={cn(subtitleClass, 'mt-1')}>Goal progress</p>
-      <p className={cn(bodyClass, 'mt-3 tabular-nums font-medium')}>
-        {formatMoney(goal.saved)} {goal.currency} of{' '}
-        {formatMoney(goal.target)} {goal.currency}
+      <p className={cn(metricClass)}>
+        {formatMoney(goal.saved)}{' '}
+        <span className="text-sm font-medium">{goal.currency}</span>
+        <span className={cn(subtitleClass, 'mx-1.5 font-normal')}>of</span>
+        {formatMoney(goal.target)}{' '}
+        <span className="text-sm font-medium">{goal.currency}</span>
       </p>
       <div
         className="bg-muted mt-3 h-2 w-full"
@@ -235,11 +229,13 @@ export function AssistantPresentationView({
           <p className={cn(subtitleClass, 'mt-1')}>{presentation.monthLabel}</p>
           <p
             className={cn(
-              'mt-3 text-2xl font-bold tabular-nums tracking-tight',
+              metricClass,
+              'mt-3',
               presentation.amount < 0 ? 'text-destructive' : 'text-income',
             )}
           >
-            {formatMoney(presentation.amount)} {presentation.currency}
+            {formatMoney(presentation.amount)}{' '}
+            <span className="text-sm font-medium">{presentation.currency}</span>
           </p>
         </div>
       )
@@ -264,13 +260,11 @@ export function AssistantPresentationView({
           <dl className={cn('mt-3 grid grid-cols-2 gap-4', bodyClass)}>
             <div>
               <dt className={subtitleClass}>{presentation.currentLabel}</dt>
-              <dd
-                className={cn(
-                  bodyClass,
-                  'text-destructive mt-1 tabular-nums font-medium',
-                )}
-              >
-                {formatMoney(presentation.currentOut)} {presentation.currency}
+              <dd className={cn(metricClass, 'text-destructive')}>
+                {formatMoney(presentation.currentOut)}{' '}
+                <span className="text-sm font-medium">
+                  {presentation.currency}
+                </span>
               </dd>
               <div className="bg-muted mt-2 h-2">
                 <div
@@ -283,13 +277,11 @@ export function AssistantPresentationView({
             </div>
             <div>
               <dt className={subtitleClass}>{presentation.priorLabel}</dt>
-              <dd
-                className={cn(
-                  bodyClass,
-                  'text-destructive mt-1 tabular-nums font-medium',
-                )}
-              >
-                {formatMoney(presentation.priorOut)} {presentation.currency}
+              <dd className={cn(metricClass, 'text-destructive')}>
+                {formatMoney(presentation.priorOut)}{' '}
+                <span className="text-sm font-medium">
+                  {presentation.currency}
+                </span>
               </dd>
               <div className="bg-muted mt-2 h-2">
                 <div
@@ -381,13 +373,21 @@ export function AssistantPresentationView({
               <p className={cn(subtitleClass, 'mt-1')}>
                 Outflow · {presentation.spendVsPrior.priorLabel}
               </p>
-              <p className={cn(bodyClass, 'mt-2 tabular-nums')}>
-                {formatMoney(presentation.spendVsPrior.currentOut)} → prior{' '}
+              <p className={cn(metricClass, 'mt-2')}>
+                {formatMoney(presentation.spendVsPrior.currentOut)}
+                <span className={cn(subtitleClass, 'mx-1.5 font-normal')}>
+                  → prior
+                </span>
                 {formatMoney(presentation.spendVsPrior.priorOut)}{' '}
-                {presentation.displayCurrency}{' '}
+                <span className="text-sm font-medium">
+                  {presentation.displayCurrency}
+                </span>
+              </p>
+              <p className={cn(bodyClass, 'mt-1 tabular-nums')}>
+                <span className={subtitleClass}>Delta</span>{' '}
                 <span className="font-medium">
-                  (Δ {presentation.spendVsPrior.delta > 0 ? '+' : ''}
-                  {formatMoney(presentation.spendVsPrior.delta)})
+                  {presentation.spendVsPrior.delta > 0 ? '+' : ''}
+                  {formatMoney(presentation.spendVsPrior.delta)}
                 </span>
               </p>
             </div>

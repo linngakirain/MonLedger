@@ -98,12 +98,57 @@ export function Home() {
     amount?: boolean
     ts?: boolean
   }>({})
+  const [receiptFieldErrors, setReceiptFieldErrors] = useState<{
+    wallet?: boolean
+    category?: boolean
+    amount?: boolean
+    ts?: boolean
+  }>({})
+  const [receiptFormError, setReceiptFormError] = useState('')
   const receiptRef = useRef<HTMLInputElement>(null)
   const transactionFormRef = useRef<HTMLDivElement>(null)
   const [editMotionKey, setEditMotionKey] = useState(0)
 
   function invalidClass(flag?: boolean) {
     return flag ? 'border-destructive aria-invalid:border-destructive' : ''
+  }
+
+  function resetTransactionForm() {
+    setEditingId(null)
+    setEditingTransactionId(null)
+    setWalletId('')
+    setCategory('')
+    setAmount('')
+    setRemark('')
+    setTs(nowLocal())
+    setDirection('out')
+    setFieldErrors({})
+  }
+
+  async function postTransaction(body: {
+    walletId: number
+    amount: string
+    direction: 'in' | 'out'
+    category: string
+    ts: string
+    remark: string
+  }) {
+    const response = await apiFetch('/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    })
+    if (response.status === 400) {
+      return { ok: false as const, message: 'Check the amount, time, wallet, and category.' }
+    }
+    if (response.status === 404) {
+      return { ok: false as const, message: 'That wallet is no longer there.' }
+    }
+    if (!response.ok) {
+      return { ok: false as const, message: 'Something went wrong. Try again.' }
+    }
+    return { ok: true as const }
   }
 
   async function loadLedger() {
@@ -149,13 +194,15 @@ export function Home() {
       return
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !submitting) {
+        setReceiptFieldErrors({})
+        setReceiptFormError('')
         setReceiptPreview(null)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [receiptPreview])
+  }, [receiptPreview, submitting])
 
   useEffect(() => {
     setTs((current) => current || nowLocal())
@@ -279,45 +326,43 @@ export function Home() {
       setFormError('Fill in all required fields (remark is optional).')
       return
     }
+    const payload = {
+      walletId: Number(walletId),
+      amount,
+      direction,
+      category: category.trim(),
+      ts,
+      remark: remark.trim(),
+    }
     setSubmitting(true)
     try {
-      const response = await apiFetch(
-        editingId == null ? '/transactions' : `/transactions/${editingId}`,
-        {
-          method: editingId == null ? 'POST' : 'PATCH',
+      if (editingId != null) {
+        const response = await apiFetch(`/transactions/${editingId}`, {
+          method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            walletId: Number(walletId),
-            amount,
-            direction,
-            category: category.trim(),
-            ts,
-            remark: remark.trim(),
-          }),
-        },
-      )
-      if (response.status === 400) {
-        setFormError('Check the amount, time, wallet, and category.')
-        return
+          body: JSON.stringify(payload),
+        })
+        if (response.status === 400) {
+          setFormError('Check the amount, time, wallet, and category.')
+          return
+        }
+        if (response.status === 404) {
+          setFormError('That transaction is no longer there.')
+          return
+        }
+        if (!response.ok) {
+          setFormError('Something went wrong. Try again.')
+          return
+        }
+      } else {
+        const result = await postTransaction(payload)
+        if (!result.ok) {
+          setFormError(result.message)
+          return
+        }
       }
-      if (response.status === 404) {
-        setFormError('That transaction is no longer there.')
-        return
-      }
-      if (!response.ok) {
-        setFormError('Something went wrong. Try again.')
-        return
-      }
-      setEditingId(null)
-      setEditingTransactionId(null)
-      setWalletId('')
-      setCategory('')
-      setAmount('')
-      setRemark('')
-      setTs(nowLocal())
-      setDirection('out')
-      setFieldErrors({})
+      resetTransactionForm()
       setReceiptPreview(null)
       await loadLedger()
     } catch {
@@ -334,6 +379,8 @@ export function Home() {
       return
     }
     setFormError('')
+    setReceiptFieldErrors({})
+    setReceiptFormError('')
     setReceiptPreview(null)
     setReading(true)
     try {
@@ -372,7 +419,8 @@ export function Home() {
         text: body.text,
         configured: body.configured,
         amount: body.amount,
-        direction: body.direction,
+        direction:
+          body.direction ?? (body.configured ? 'out' : null),
         category: body.category,
         ts: body.ts,
         remark: body.remark,
@@ -386,45 +434,68 @@ export function Home() {
     }
   }
 
-  function confirmReceiptPreview() {
-    if (receiptPreview == null) {
+  async function confirmReceiptPreview() {
+    if (receiptPreview == null || !receiptPreview.configured || submitting) {
       return
     }
-    if (
-      !receiptPreview.configured ||
-      receiptPreview.amount == null ||
-      receiptPreview.direction == null ||
-      receiptPreview.ts == null
-    ) {
-      return
-    }
-    setEditingId(null)
-    setEditingTransactionId(null)
-    setFieldErrors({})
-    setAmount(receiptPreview.amount)
-    setDirection(receiptPreview.direction)
-    if (
-      receiptPreview.category != null &&
-      categoriesForDirection(categories, receiptPreview.direction).some(
-        (item) => item.name === receiptPreview.category,
+    const amountValue = receiptPreview.amount?.trim() ?? ''
+    const directionValue = receiptPreview.direction
+    const tsValue = receiptPreview.ts?.trim() ?? ''
+    const categoryValue = receiptPreview.category?.trim() ?? ''
+    const walletMissing =
+      receiptPreview.walletId == null ||
+      !wallets.some((wallet) => wallet.walletId === receiptPreview.walletId)
+    const categoryMissing =
+      directionValue == null ||
+      categoryValue.length < 1 ||
+      !categoriesForDirection(categories, directionValue).some(
+        (item) => item.name === categoryValue,
       )
-    ) {
-      setCategory(receiptPreview.category)
-    } else {
-      setCategory('')
+    const amountInvalid = !isMoneyAmount(amountValue)
+    const tsMissing = !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(tsValue)
+    const nextErrors = {
+      wallet: walletMissing,
+      category: categoryMissing,
+      amount: amountInvalid,
+      ts: tsMissing || directionValue == null,
     }
-    setTs(receiptPreview.ts)
-    setRemark(receiptPreview.remark ?? '')
+    setReceiptFieldErrors(nextErrors)
     if (
-      receiptPreview.walletId != null &&
-      wallets.some((wallet) => wallet.walletId === receiptPreview.walletId)
+      nextErrors.wallet ||
+      nextErrors.category ||
+      nextErrors.amount ||
+      nextErrors.ts ||
+      directionValue == null
     ) {
-      setWalletId(String(receiptPreview.walletId))
-    } else {
-      setWalletId('')
+      setReceiptFormError('Fill in all required fields (remark is optional).')
+      return
     }
-    setFormError('')
-    setReceiptPreview(null)
+    setReceiptFormError('')
+    setSubmitting(true)
+    try {
+      const result = await postTransaction({
+        walletId: receiptPreview.walletId!,
+        amount: amountValue,
+        direction: directionValue,
+        category: categoryValue,
+        ts: tsValue,
+        remark: (receiptPreview.remark ?? '').trim(),
+      })
+      if (!result.ok) {
+        setReceiptFormError(result.message)
+        return
+      }
+      resetTransactionForm()
+      setReceiptFieldErrors({})
+      setReceiptFormError('')
+      setFormError('')
+      setReceiptPreview(null)
+      await loadLedger()
+    } catch {
+      setReceiptFormError('The server could not be reached.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   async function onDeleteTransaction(entryId: number) {
@@ -1032,13 +1103,20 @@ export function Home() {
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="presentation"
-          onClick={() => setReceiptPreview(null)}
+          onClick={() => {
+            if (submitting) {
+              return
+            }
+            setReceiptFieldErrors({})
+            setReceiptFormError('')
+            setReceiptPreview(null)
+          }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="receipt-scan-title"
-            className="bg-card flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-xl border shadow-lg sm:rounded-xl"
+            className="bg-card flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-xl border shadow-lg sm:rounded-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
@@ -1050,8 +1128,8 @@ export function Home() {
                   Receipt scan
                 </h2>
                 <p className="text-muted-foreground mt-0.5 text-sm">
-                  Fact-check the scan, then confirm to fill the transaction
-                  form.
+                  Review and edit the autofill, then confirm to add the
+                  transaction.
                 </p>
               </div>
               <button
@@ -1064,8 +1142,8 @@ export function Home() {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              <div className="grid gap-3 lg:grid-cols-2">
                 <div className="bg-muted/40 overflow-hidden rounded-lg border">
                   <p className="text-muted-foreground border-b px-3 py-2 text-xs font-medium tracking-wide uppercase">
                     Uploaded image
@@ -1074,150 +1152,313 @@ export function Home() {
                   <img
                     src={receiptPreview.image}
                     alt="Uploaded receipt"
-                    className="max-h-64 w-full object-contain bg-black/5 p-2"
+                    className="max-h-80 w-full object-contain bg-black/5 p-2"
                   />
                 </div>
-                <div className="bg-muted/40 flex min-h-0 flex-col overflow-hidden rounded-lg border">
-                  <p className="text-muted-foreground border-b px-3 py-2 text-xs font-medium tracking-wide uppercase">
-                    Scanned text
+                <div className="rounded-lg border px-3 py-3">
+                  <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                    Autofill from assistant
                   </p>
-                  <pre className="max-h-64 flex-1 overflow-auto px-3 py-2 text-xs leading-5 whitespace-pre-wrap">
-                    {receiptPreview.text}
-                  </pre>
-                </div>
-              </div>
-
-              <div className="rounded-lg border px-3 py-3">
-                <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Autofill from assistant
-                </p>
-                {receiptPreview.configured ? (
-                  <>
-                    <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-                      <div>
-                        <dt className="text-muted-foreground">Amount</dt>
-                        <dd className="font-medium">
-                          {receiptPreview.amount ?? 'N/A'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Income / Expense
-                        </dt>
-                        <dd className="font-medium">
-                          {receiptPreview.direction === 'in'
-                            ? 'Income'
-                            : receiptPreview.direction === 'out'
-                              ? 'Expense'
-                              : 'N/A'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Category</dt>
-                        <dd className="font-medium">
-                          {receiptPreview.category ?? 'N/A'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Wallet</dt>
-                        <dd className="font-medium">
-                          {receiptPreview.walletId != null
-                            ? (wallets.find(
-                                (wallet) =>
-                                  wallet.walletId === receiptPreview.walletId,
-                              )?.name ?? String(receiptPreview.walletId))
-                            : 'N/A'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Time</dt>
-                        <dd className="font-medium">
-                          {receiptPreview.ts ?? 'N/A'}
-                        </dd>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <dt className="text-muted-foreground">Remark</dt>
-                        <dd className="font-medium">
-                          {receiptPreview.remark != null &&
-                          receiptPreview.remark.length > 0
-                            ? receiptPreview.remark
-                            : 'N/A'}
-                        </dd>
-                      </div>
-                    </dl>
-                    {receiptPreview.amount != null ? (
-                      <p className="text-muted-foreground mt-3 text-sm">
-                        Check these figures before confirming. You are
-                        responsible for their accuracy.
-                      </p>
-                    ) : (
-                      <p className="text-muted-foreground mt-3 text-sm">
-                        {receiptPreview.message ??
-                          'The assistant could not fill the form from this receipt.'}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-                      <div>
-                        <dt className="text-muted-foreground">Amount</dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">
-                          Income / Expense
-                        </dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Category</dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Wallet</dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">Time</dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <dt className="text-muted-foreground">Remark</dt>
-                        <dd className="font-medium">N/A</dd>
-                      </div>
-                    </dl>
-                    <p className="text-muted-foreground mt-3 text-sm">
+                  {!receiptPreview.configured ? (
+                    <p className="text-muted-foreground mt-2 text-sm">
                       Click your username (top right) to open user account
                       settings and add an HKU API key for receipt autofill.
                     </p>
-                  </>
-                )}
+                  ) : receiptPreview.message != null &&
+                    receiptPreview.amount == null ? (
+                    <p className="text-muted-foreground mt-2 text-sm">
+                      {receiptPreview.message}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground mt-2 text-sm">
+                      Check and edit these figures before confirming. You are
+                      responsible for their accuracy.
+                    </p>
+                  )}
+                  <div
+                    className={`mt-3 grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0 ${
+                      !receiptPreview.configured
+                        ? 'pointer-events-none opacity-50'
+                        : ''
+                    }`}
+                  >
+                    <Field label="Wallet" htmlFor="receipt-wallet">
+                      <Select
+                        id="receipt-wallet"
+                        disabled={!receiptPreview.configured}
+                        aria-invalid={receiptFieldErrors.wallet === true}
+                        className={invalidClass(receiptFieldErrors.wallet)}
+                        value={
+                          receiptPreview.walletId != null
+                            ? String(receiptPreview.walletId)
+                            : ''
+                        }
+                        onChange={(event) => {
+                          const next = event.target.value
+                          setReceiptFieldErrors((current) => ({
+                            ...current,
+                            wallet: false,
+                          }))
+                          setReceiptPreview((current) =>
+                            current == null
+                              ? current
+                              : {
+                                  ...current,
+                                  walletId:
+                                    next === '' ? null : Number(next),
+                                },
+                          )
+                        }}
+                      >
+                        <option value="">Select a wallet</option>
+                        {wallets.map((wallet) => (
+                          <option
+                            key={wallet.walletId}
+                            value={wallet.walletId}
+                          >
+                            {wallet.name} · {wallet.currency}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field
+                      label="Income / Expense"
+                      htmlFor="receipt-direction-out"
+                    >
+                      <SegmentedControl
+                        value={receiptPreview.direction ?? 'out'}
+                        aria-label="Income or expense"
+                        options={[
+                          {
+                            value: 'out',
+                            label: 'Expense',
+                            id: 'receipt-direction-out',
+                          },
+                          { value: 'in', label: 'Income' },
+                        ]}
+                        onChange={(next) => {
+                          setReceiptFieldErrors((current) => ({
+                            ...current,
+                            category: false,
+                          }))
+                          setReceiptPreview((current) => {
+                            if (current == null) {
+                              return current
+                            }
+                            const options = categoriesForDirection(
+                              categories,
+                              next,
+                            )
+                            const categoryStillValid =
+                              current.category != null &&
+                              options.some(
+                                (item) => item.name === current.category,
+                              )
+                            return {
+                              ...current,
+                              direction: next,
+                              category: categoryStillValid
+                                ? current.category
+                                : null,
+                            }
+                          })
+                        }}
+                      />
+                    </Field>
+                    <Field label="Category" htmlFor="receipt-category">
+                      <Select
+                        id="receipt-category"
+                        disabled={
+                          !receiptPreview.configured ||
+                          (categoriesForDirection(
+                            categories,
+                            receiptPreview.direction ?? 'out',
+                          ).length === 0 &&
+                            (receiptPreview.category == null ||
+                              receiptPreview.category.length === 0))
+                        }
+                        aria-invalid={receiptFieldErrors.category === true}
+                        className={invalidClass(receiptFieldErrors.category)}
+                        value={receiptPreview.category ?? ''}
+                        onChange={(event) => {
+                          const next = event.target.value
+                          setReceiptFieldErrors((current) => ({
+                            ...current,
+                            category: false,
+                          }))
+                          setReceiptPreview((current) =>
+                            current == null
+                              ? current
+                              : {
+                                  ...current,
+                                  category: next === '' ? null : next,
+                                },
+                          )
+                        }}
+                      >
+                        <option value="">
+                          {categoriesForDirection(
+                            categories,
+                            receiptPreview.direction ?? 'out',
+                          ).length === 0
+                            ? 'Add categories in Settings'
+                            : 'Select a category'}
+                        </option>
+                        {receiptPreview.category != null &&
+                        receiptPreview.category.length > 0 &&
+                        !categoriesForDirection(
+                          categories,
+                          receiptPreview.direction ?? 'out',
+                        ).some(
+                          (item) => item.name === receiptPreview.category,
+                        ) ? (
+                          <option value={receiptPreview.category}>
+                            {receiptPreview.category}
+                          </option>
+                        ) : null}
+                        {categoriesForDirection(
+                          categories,
+                          receiptPreview.direction ?? 'out',
+                        ).map((item) => (
+                          <option key={item.name} value={item.name}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Amount" htmlFor="receipt-amount">
+                      <Input
+                        id="receipt-amount"
+                        inputMode="decimal"
+                        disabled={!receiptPreview.configured}
+                        aria-invalid={receiptFieldErrors.amount === true}
+                        className={invalidClass(receiptFieldErrors.amount)}
+                        value={receiptPreview.amount ?? ''}
+                        onChange={(event) => {
+                          const next = sanitizeMoneyInput(event.target.value)
+                          setReceiptFieldErrors((current) => ({
+                            ...current,
+                            amount: false,
+                          }))
+                          setReceiptPreview((current) =>
+                            current == null
+                              ? current
+                              : {
+                                  ...current,
+                                  amount: next === '' ? null : next,
+                                },
+                          )
+                        }}
+                      />
+                    </Field>
+                    <Field label="Time" htmlFor="receipt-ts">
+                      <Input
+                        id="receipt-ts"
+                        type="datetime-local"
+                        disabled={!receiptPreview.configured}
+                        aria-invalid={receiptFieldErrors.ts === true}
+                        value={receiptPreview.ts ?? ''}
+                        className={`appearance-none ${invalidClass(receiptFieldErrors.ts)}`}
+                        onChange={(event) => {
+                          const next = event.target.value
+                          setReceiptFieldErrors((current) => ({
+                            ...current,
+                            ts: false,
+                          }))
+                          setReceiptPreview((current) =>
+                            current == null
+                              ? current
+                              : {
+                                  ...current,
+                                  ts: next === '' ? null : next,
+                                },
+                          )
+                        }}
+                      />
+                    </Field>
+                    <Field label="Remark" htmlFor="receipt-remark">
+                      <Input
+                        id="receipt-remark"
+                        disabled={!receiptPreview.configured}
+                        value={receiptPreview.remark ?? ''}
+                        maxLength={80}
+                        onChange={(event) => {
+                          const next = event.target.value
+                          const matched = categoryForRemark(next, rules)
+                          const directionValue =
+                            receiptPreview.direction ?? 'out'
+                          setReceiptPreview((current) => {
+                            if (current == null) {
+                              return current
+                            }
+                            const categoryNext =
+                              matched != null &&
+                              categoriesForDirection(
+                                categories,
+                                directionValue,
+                              ).some((item) => item.name === matched)
+                                ? matched
+                                : current.category
+                            return {
+                              ...current,
+                              remark: next === '' ? null : next,
+                              category: categoryNext,
+                            }
+                          })
+                        }}
+                      />
+                    </Field>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12 text-base sm:h-9 sm:text-sm"
-                onClick={() => setReceiptPreview(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                className="h-12 text-base sm:h-9 sm:text-sm"
-                disabled={
-                  !receiptPreview.configured ||
-                  receiptPreview.amount == null ||
-                  receiptPreview.direction == null ||
-                  receiptPreview.ts == null
-                }
-                onClick={confirmReceiptPreview}
-              >
-                Confirm & fill form
-              </Button>
+            <div className="flex flex-col gap-2 border-t px-4 py-3">
+              <FormError message={receiptFormError} />
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 text-base sm:h-9 sm:text-sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    setReceiptFieldErrors({})
+                    setReceiptFormError('')
+                    setReceiptPreview(null)
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  className="h-12 text-base sm:h-9 sm:text-sm"
+                  disabled={
+                    submitting ||
+                    !receiptPreview.configured ||
+                    receiptPreview.walletId == null ||
+                    !wallets.some(
+                      (wallet) => wallet.walletId === receiptPreview.walletId,
+                    ) ||
+                    receiptPreview.direction == null ||
+                    (receiptPreview.category?.trim() ?? '').length < 1 ||
+                    !categoriesForDirection(
+                      categories,
+                      receiptPreview.direction,
+                    ).some(
+                      (item) => item.name === receiptPreview.category?.trim(),
+                    ) ||
+                    !isMoneyAmount(receiptPreview.amount?.trim() ?? '') ||
+                    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(
+                      receiptPreview.ts?.trim() ?? '',
+                    )
+                  }
+                  onClick={() => {
+                    void confirmReceiptPreview()
+                  }}
+                >
+                  {submitting ? 'Adding…' : 'Confirm & add'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

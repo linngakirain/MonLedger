@@ -9,6 +9,7 @@ import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import {
   adviceFallback,
   buildAdviceFacts,
+  inferGoalName,
   matchGoal,
   resolveAdviceGoal,
 } from '#src/utils/assistant/advice'
@@ -33,8 +34,27 @@ import {
 } from '#src/utils/genai/chatCompletions'
 import { getUserGenaiCredentials } from '#src/utils/genai/userGenai'
 
-const help =
-  'Ask about this month’s in and out, a category total, wallet balances, top spending categories, spend vs last month, or goal progress numbers. For how to reach a goal, switch to Advice mode.'
+const numbersHelp =
+  'I can answer number questions like: “In & out this month”, “Top categories”, “How much on Food?”, “Wallet balances”, or “Spend vs last month”. For how to cut spending or reach a goal, switch to Advice mode.'
+
+const adviceSwitchHint =
+  'That sounds like coaching. Switch to Advice mode (and pick a goal) for tips on what to cut and how much to save monthly. In Numbers mode try: “In & out this month” or “Top categories”.'
+
+const adviceGoalMissing =
+  'Pick a goal in Advice mode (or name one in your question) so I can coach toward it. Example: “Am I on track?” or “What should I cut?”'
+
+function isCoachingQuestion(question: string) {
+  return /\b(how to|should i|advice|coach|tip|recommend|help me save|cut spending|what should i cut)\b/i.test(
+    question,
+  )
+}
+
+function numbersUnknownReply(question: string) {
+  if (isCoachingQuestion(question)) {
+    return adviceSwitchHint
+  }
+  return numbersHelp
+}
 
 const IntentSchema = z.object({
   intent: z.enum([
@@ -96,11 +116,26 @@ async function classify(
       {
         role: 'user',
         content: [
-          'intent is month_summary, category_total, goal_status, wallet_balances, top_categories, spend_vs_prior_month, or unknown.',
+          'Pick one intent: month_summary, category_total, goal_status, wallet_balances, top_categories, spend_vs_prior_month, or unknown.',
           'month is YYYY-MM when the question names a month, otherwise omit it.',
-          'category is one of the category names when intent is category_total.',
-          'goal is one of the goal names when intent is goal_status.',
-          'Use unknown for how-to / advice / coaching questions.',
+          'category is exactly one name from Categories when intent is category_total.',
+          'goal is exactly one name from Goals when intent is goal_status.',
+          'Routing rules:',
+          '- month_summary: total in, total out, income vs expense, or overall spend for a month (no category breakdown).',
+          '- top_categories: spending by category, breakdown, top categories, where money went.',
+          '- category_total: spend/income for one named category from the list.',
+          '- wallet_balances: wallet or account balances.',
+          '- spend_vs_prior_month: compare this month to last month / prior month.',
+          '- goal_status: progress numbers for a savings goal.',
+          '- unknown: how-to, advice, coaching, or non-number questions.',
+          'Examples:',
+          '{"intent":"month_summary"} — "How much did I spend this month?" / "Income and expense in November"',
+          '{"intent":"top_categories"} — "Spending by category" / "Top categories this month"',
+          '{"intent":"category_total","category":"Food"} — "How much on Food?"',
+          '{"intent":"wallet_balances"} — "What are my wallet balances?"',
+          '{"intent":"spend_vs_prior_month"} — "Spend vs last month"',
+          '{"intent":"goal_status","goal":"Emergency"} — "How is my Emergency goal doing?"',
+          '{"intent":"unknown"} — "How can I cut spending?"',
           `This month is ${month}.`,
           `Categories: ${categories.join(', ') || 'none'}.`,
           `Goals: ${goals.join(', ') || 'none'}.`,
@@ -114,6 +149,133 @@ async function classify(
     return undefined
   }
   return readIntent(text)
+}
+
+function resolveCategoryFromQuestion(question: string, categories: string[]) {
+  const lower = question.toLowerCase()
+  let best: string | null = null
+  for (const name of categories) {
+    const needle = name.toLowerCase()
+    if (!lower.includes(needle)) {
+      continue
+    }
+    if (best == null || name.length > best.length) {
+      best = name
+    }
+  }
+  return best
+}
+
+function resolveGoalFromQuestion(question: string, goals: string[]) {
+  const lower = question.toLowerCase()
+  let best: string | null = null
+  for (const name of goals) {
+    const needle = name.toLowerCase()
+    if (!lower.includes(needle)) {
+      continue
+    }
+    if (best == null || name.length > best.length) {
+      best = name
+    }
+  }
+  return best
+}
+
+/** Deterministic intent when the LLM is weak or returns unknown/misroutes. */
+function inferNumbersIntent(
+  question: string,
+  categories: string[],
+  goals: string[],
+): Intent | null {
+  const q = question.toLowerCase()
+  if (isCoachingQuestion(question)) {
+    return { intent: 'unknown' }
+  }
+  if (
+    /\b(wallet|wallets|balance|balances|account balance)\b/.test(q)
+  ) {
+    return { intent: 'wallet_balances' }
+  }
+  if (
+    /\b(vs last month|versus last month|compared to last|spend vs|spending vs|prior month|previous month|month over month|mom)\b/.test(
+      q,
+    )
+  ) {
+    return { intent: 'spend_vs_prior_month' }
+  }
+  if (
+    /\b(top categor|breakdown|by categor|spending categor|where.*(money|spend)|categor(y|ies).*(spend|spent|breakdown))\b/.test(
+      q,
+    )
+  ) {
+    return { intent: 'top_categories' }
+  }
+  const category = resolveCategoryFromQuestion(question, categories)
+  if (
+    category != null &&
+    /\b(how much|spend|spent|total|on|for|income)\b/.test(q)
+  ) {
+    return { intent: 'category_total', category }
+  }
+  const goal = resolveGoalFromQuestion(question, goals)
+  if (
+    goal != null &&
+    /\b(goal|progress|saved|saving|on track)\b/.test(q)
+  ) {
+    return { intent: 'goal_status', goal }
+  }
+  if (
+    /\b(income|expense|in and out|in & out|money in|money out|how much.*(spend|spent)|total spend|this month)\b/.test(
+      q,
+    )
+  ) {
+    return { intent: 'month_summary' }
+  }
+  return null
+}
+
+function mergeNumbersIntent(
+  classified: Intent | null,
+  inferred: Intent | null,
+): Intent | null {
+  if (inferred == null) {
+    return classified
+  }
+  if (classified == null || classified.intent === 'unknown') {
+    return inferred.intent === 'unknown' ? classified : inferred
+  }
+  // Correct obvious misroutes away from month_summary / unknown
+  if (
+    classified.intent === 'month_summary' &&
+    (inferred.intent === 'top_categories' ||
+      inferred.intent === 'category_total' ||
+      inferred.intent === 'wallet_balances' ||
+      inferred.intent === 'spend_vs_prior_month' ||
+      inferred.intent === 'goal_status')
+  ) {
+    return {
+      ...inferred,
+      month: inferred.month ?? classified.month,
+      category: inferred.category ?? classified.category,
+      goal: inferred.goal ?? classified.goal,
+    }
+  }
+  if (
+    classified.intent === 'category_total' &&
+    (classified.category == null || classified.category === '') &&
+    inferred.intent === 'category_total' &&
+    inferred.category != null
+  ) {
+    return { ...classified, category: inferred.category }
+  }
+  if (
+    classified.intent === 'goal_status' &&
+    (classified.goal == null || classified.goal === '') &&
+    inferred.goal != null
+  ) {
+    return { ...classified, goal: inferred.goal }
+  }
+  return classified
 }
 
 function ratesUnavailable(res: Response) {
@@ -184,8 +346,7 @@ async function askAdvice(
       return res.json({ reply: 'Add a currency and a completion date.' })
     }
     return res.json({
-      reply:
-        'Pick a goal in Advice mode (or name one in your question) so I can coach toward it.',
+      reply: adviceGoalMissing,
     })
   }
 
@@ -263,26 +424,45 @@ async function askNumbers(
   const displayCurrency =
     (displayRows.rows[0]?.display_currency as string | null) || 'HKD'
 
-  let intent: Intent | null | undefined
-  try {
-    intent = await classify(
-      apiKey,
-      req.body.question,
-      req.body.month,
-      categories,
-      goals.map((goal) => goal.name),
-      walletNames,
-    )
-  } catch {
-    intent = undefined
-  }
-  if (intent === undefined) {
-    return res
-      .status(StatusCode.ServiceUnavailable)
-      .json({ reply: 'The assistant is unavailable.' })
+  const goalNames = goals.map((goal) => goal.name)
+  const inferred = inferNumbersIntent(
+    req.body.question,
+    categories,
+    goalNames,
+  )
+  // Skip classify when heuristic already has a confident non-unknown intent.
+  const heuristicConfident =
+    inferred != null &&
+    inferred.intent !== 'unknown' &&
+    (inferred.intent !== 'category_total' || inferred.category != null) &&
+    (inferred.intent !== 'goal_status' || inferred.goal != null)
+
+  let intent: Intent | null
+  if (heuristicConfident) {
+    intent = inferred
+  } else {
+    let classified: Intent | null | undefined
+    try {
+      classified = await classify(
+        apiKey,
+        req.body.question,
+        req.body.month,
+        categories,
+        goalNames,
+        walletNames,
+      )
+    } catch {
+      classified = undefined
+    }
+    if (classified === undefined && inferred == null) {
+      return res
+        .status(StatusCode.ServiceUnavailable)
+        .json({ reply: 'The assistant is unavailable.' })
+    }
+    intent = mergeNumbersIntent(classified ?? null, inferred)
   }
   if (intent == null || intent.intent === 'unknown') {
-    return res.json({ reply: help })
+    return res.json({ reply: numbersUnknownReply(req.body.question) })
   }
 
   const month = intent.month ?? req.body.month
@@ -308,11 +488,16 @@ async function askNumbers(
   }
 
   if (intent.intent === 'category_total') {
-    const named = categories.find(
-      (name) => name.toLowerCase() === intent.category?.toLowerCase(),
-    )
+    const fromIntent = intent.category
+    const named =
+      categories.find(
+        (name) => name.toLowerCase() === fromIntent?.toLowerCase(),
+      ) ?? resolveCategoryFromQuestion(req.body.question, categories)
     if (named == null) {
-      return res.json({ reply: 'That category is not in the ledger.' })
+      return res.json({
+        reply:
+          'That category is not in the ledger. Try “Top categories” or name one of your categories exactly.',
+      })
     }
     const lines = await loadMonthLines(db, userId, monthKey, named)
     const total = await categoryTotal(lines, displayCurrency)
@@ -419,9 +604,28 @@ async function askNumbers(
     })
   }
 
-  const goal = matchGoal(goals, intent.goal)
+  if (intent.intent !== 'goal_status') {
+    return res.json({ reply: numbersUnknownReply(req.body.question) })
+  }
+
+  let goal = matchGoal(goals, intent.goal)
   if (goal == null) {
-    return res.json({ reply: 'That goal is not in the ledger.' })
+    const fromQuestion = resolveGoalFromQuestion(req.body.question, goalNames)
+    goal = matchGoal(goals, fromQuestion ?? undefined)
+  }
+  if (goal == null) {
+    try {
+      const inferredName = await inferGoalName(apiKey, req.body.question, goalNames)
+      goal = matchGoal(goals, inferredName ?? undefined)
+    } catch {
+      goal = null
+    }
+  }
+  if (goal == null) {
+    return res.json({
+      reply:
+        'That goal is not in the ledger. Ask for a goal by name, or try “In & out this month” for spending totals.',
+    })
   }
   if (goal.currency === '' || goal.completion === '') {
     return res.json({ reply: 'Add a currency and a completion date.' })

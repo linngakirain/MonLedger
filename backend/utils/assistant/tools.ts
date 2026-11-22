@@ -179,10 +179,16 @@ export async function categoryTotal(
   if (converted == null) {
     return null
   }
-  let total = 0
+  // Match topCategoryFacts: category "spend" is outflow (credit) for expense lines.
+  // For income categories the filtered lines are credits into income; use abs net so
+  // both expense and income category questions return a positive amount.
+  let outflow = 0
+  let inflow = 0
   for (const line of converted) {
-    total += line.debit - line.credit
+    outflow += line.credit
+    inflow += line.debit
   }
+  const total = outflow >= inflow ? outflow : inflow
   return Math.round(total * 100) / 100
 }
 

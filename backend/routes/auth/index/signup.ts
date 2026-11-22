@@ -1,4 +1,4 @@
-import { hash } from 'node-argon2'
+import argon2 from 'argon2'
 import type { Response } from 'express'
 import type { UserPostAuthRequest } from '@monledger/shared/schema/index'
 import { StatusCode } from '@monledger/shared/types/statusCode'
@@ -16,7 +16,7 @@ export async function signup(
     return res.sendStatus(StatusCode.Conflict)
   }
 
-  const passwordHash = await hash(req.body.password)
+  const passwordHash = await argon2.hash(req.body.password)
   try {
     await db.query(
       'INSERT INTO users(username, password_hash, role) VALUES ($1, $2, $3)',
