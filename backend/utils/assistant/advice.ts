@@ -109,10 +109,9 @@ export async function inferGoalName(
       },
       {
         role: 'user',
-        content: [
-          `Goals: ${goals.join(', ')}.`,
-          `Question: ${question}`,
-        ].join('\n'),
+        content: [`Goals: ${goals.join(', ')}.`, `Question: ${question}`].join(
+          '\n',
+        ),
       },
     ],
   })
@@ -402,7 +401,9 @@ export async function buildAdviceFacts(
     }
     months.push({
       id: ymFromKey(key),
-      items: items.slice(0, 6).map((item) => ({ cat: item.name, net: item.net })),
+      items: items
+        .slice(0, 6)
+        .map((item) => ({ cat: item.name, net: item.net })),
     })
   }
 
@@ -447,9 +448,7 @@ export async function buildAdviceFacts(
         ? 100
         : overdue || goal.target <= 0
           ? 0
-          : Math.round(
-              Math.min(1, Math.max(0, funded / goal.target)) * 100,
-            )
+          : Math.round(Math.min(1, Math.max(0, funded / goal.target)) * 100)
       goalFacts = {
         name: goal.name,
         ccy: goal.currency,
@@ -489,4 +488,3 @@ export async function buildAdviceFacts(
     },
   }
 }
-

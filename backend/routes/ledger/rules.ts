@@ -35,7 +35,13 @@ export async function createRule(
   if (req.user == null) {
     return reject(res)
   }
-  if (!(await categoryExists(req.app.locals.db, req.user.userId, req.body.category))) {
+  if (
+    !(await categoryExists(
+      req.app.locals.db,
+      req.user.userId,
+      req.body.category,
+    ))
+  ) {
     return res
       .status(StatusCode.BadRequest)
       .json({ message: 'Choose a category from Settings first.' })

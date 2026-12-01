@@ -1,8 +1,4 @@
-import {
-  dayNumber,
-  goalProgress,
-  paceForPeriod,
-} from './goalProgress.ts'
+import { dayNumber, goalProgress, paceForPeriod } from './goalProgress.ts'
 import { fromCents, toCents } from './money.ts'
 
 export type WindowLine = {

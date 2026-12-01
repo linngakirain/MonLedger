@@ -13,7 +13,10 @@ export async function getAiSettings(req: Request, res: Response) {
   if (req.user == null) {
     return reject(res)
   }
-  const settings = await getUserGenaiSettings(req.app.locals.db, req.user.userId)
+  const settings = await getUserGenaiSettings(
+    req.app.locals.db,
+    req.user.userId,
+  )
   return res.status(StatusCode.OK).json(settings)
 }
 
@@ -28,6 +31,9 @@ export async function putAiSettings(
     model: req.body.model,
     apiKey: req.body.apiKey,
   })
-  const settings = await getUserGenaiSettings(req.app.locals.db, req.user.userId)
+  const settings = await getUserGenaiSettings(
+    req.app.locals.db,
+    req.user.userId,
+  )
   return res.status(StatusCode.OK).json(settings)
 }

@@ -96,7 +96,10 @@ function loadStoredChat(username: string): StoredChat | null {
 
 function saveStoredChat(payload: StoredChat) {
   try {
-    sessionStorage.setItem(storageKey(payload.username), JSON.stringify(payload))
+    sessionStorage.setItem(
+      storageKey(payload.username),
+      JSON.stringify(payload),
+    )
   } catch {
     /* quota / private mode */
   }
@@ -476,10 +479,7 @@ export function Assistant() {
     return modeTurns.find((turn) => turn.id === activeTurnId) ?? null
   }, [activeTurnId, modeTurns])
 
-  const historyTurns = useMemo(
-    () => [...modeTurns].reverse(),
-    [modeTurns],
-  )
+  const historyTurns = useMemo(() => [...modeTurns].reverse(), [modeTurns])
 
   useEffect(() => {
     let cancelled = false

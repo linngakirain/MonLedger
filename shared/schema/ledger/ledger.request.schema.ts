@@ -156,7 +156,6 @@ export const AssistantPresentationSchema = z.discriminatedUnion('kind', [
     moneyOut: z.number().optional(),
     trialBalance: z.array(AdviceTrialRowSchema).optional(),
     months: z.array(AdviceMonthSummarySchema).optional(),
-    topCategories: z.array(CategoryRowSchema).optional(),
     spendVsPrior: z
       .object({
         priorLabel: z.string(),
@@ -183,10 +182,16 @@ export const AutofillPostSchema = z.object({
 export const AutofillResultSchema = z.object({
   text: z.string(),
   configured: z.boolean(),
-  amount: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/).nullable(),
+  amount: z
+    .string()
+    .regex(/^\d{1,8}(\.\d{1,2})?$/)
+    .nullable(),
   direction: DirectionSchema.nullable(),
   category: z.string().trim().min(1).max(40).nullable(),
-  ts: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).nullable(),
+  ts: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    .nullable(),
   remark: z.string().trim().max(80).nullable(),
   walletId: z.number().int().positive().nullable(),
   message: z.string().optional(),

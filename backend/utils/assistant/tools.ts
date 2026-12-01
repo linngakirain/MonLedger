@@ -272,9 +272,7 @@ export async function walletBalanceFacts(db: Pool, userId: number) {
        ORDER BY w.wallet_id`,
       [userId],
     ),
-    db.query('SELECT display_currency FROM users WHERE user_id = $1', [
-      userId,
-    ]),
+    db.query('SELECT display_currency FROM users WHERE user_id = $1', [userId]),
   ])
   const displayCurrency =
     (displayRows.rows[0]?.display_currency as string | null) || 'HKD'

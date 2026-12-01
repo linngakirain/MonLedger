@@ -108,9 +108,7 @@ function AmountSlider({
           aria-label={category === '' ? 'Amount' : `${category} amount`}
           value={value}
           className="border-input box-border h-10 w-full min-w-0 border-l bg-transparent px-2 text-right text-sm tabular-nums outline-none lg:col-span-4"
-          onChange={(event) =>
-            onAmount(sanitizeMoneyInput(event.target.value))
-          }
+          onChange={(event) => onAmount(sanitizeMoneyInput(event.target.value))}
         />
       </div>
       <input

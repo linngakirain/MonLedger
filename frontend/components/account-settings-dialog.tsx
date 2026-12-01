@@ -218,9 +218,7 @@ export function AccountSettingsDialog({
               <Select
                 id="account-ai-model"
                 value={model}
-                onChange={(event) =>
-                  setModel(event.target.value as GenaiModel)
-                }
+                onChange={(event) => setModel(event.target.value as GenaiModel)}
               >
                 {MODELS.map((item) => (
                   <option key={item} value={item}>

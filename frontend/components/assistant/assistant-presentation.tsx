@@ -49,9 +49,7 @@ function TotalsRow({
         </div>
         <div>
           <dt className={subtitleClass}>Net</dt>
-          <dd
-            className={cn(metricClass, net < 0 ? 'text-destructive' : null)}
-          >
+          <dd className={cn(metricClass, net < 0 ? 'text-destructive' : null)}>
             {formatMoney(net)}{' '}
             <span className="text-sm font-medium">{currency}</span>
           </dd>
@@ -252,11 +250,7 @@ export function AssistantPresentationView({
         />
       )
     case 'spend_vs_prior': {
-      const max = Math.max(
-        presentation.currentOut,
-        presentation.priorOut,
-        0.01,
-      )
+      const max = Math.max(presentation.currentOut, presentation.priorOut, 0.01)
       return (
         <div>
           <h2 className={titleClass}>Spending vs prior month</h2>
@@ -329,7 +323,9 @@ export function AssistantPresentationView({
             <thead>
               <tr className="border-b text-left">
                 <th className={cn(subtitleClass, 'py-2')}>Wallet</th>
-                <th className={cn(subtitleClass, 'py-2 text-right')}>Balance</th>
+                <th className={cn(subtitleClass, 'py-2 text-right')}>
+                  Balance
+                </th>
                 <th className={cn(subtitleClass, 'py-2 text-right')}>
                   {presentation.displayCurrency}
                 </th>
@@ -413,7 +409,9 @@ export function AssistantPresentationView({
                 <thead>
                   <tr className="border-b text-left">
                     <th className={cn(subtitleClass, 'py-2')}>Category</th>
-                    <th className={cn(subtitleClass, 'py-2 text-right')}>Net</th>
+                    <th className={cn(subtitleClass, 'py-2 text-right')}>
+                      Net
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -481,7 +479,9 @@ export function AssistantPresentationView({
                             <span>{item.cat}</span>
                             <span
                               className={
-                                item.net < 0 ? 'text-destructive' : 'text-income'
+                                item.net < 0
+                                  ? 'text-destructive'
+                                  : 'text-income'
                               }
                             >
                               {item.net > 0 ? '+' : ''}

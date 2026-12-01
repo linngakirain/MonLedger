@@ -46,11 +46,7 @@ function canvasToJpegBase64(canvas: HTMLCanvasElement) {
   return data.slice(data.indexOf(',') + 1)
 }
 
-function drawScaled(
-  source: CanvasImageSource,
-  width: number,
-  height: number,
-) {
+function drawScaled(source: CanvasImageSource, width: number, height: number) {
   const scale = Math.min(1, MAX_EDGE / Math.max(width, height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * scale))
@@ -161,7 +157,5 @@ export async function receiptToJpeg(file: File) {
   if (isRasterImage(file)) {
     return bitmapToJpeg(file)
   }
-  throw new ReceiptInputError(
-    'Use a JPEG, PNG, WebP, HEIC photo, or a PDF.',
-  )
+  throw new ReceiptInputError('Use a JPEG, PNG, WebP, HEIC photo, or a PDF.')
 }

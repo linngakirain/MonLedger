@@ -19,7 +19,7 @@ type ReplyFromFactsOptions = {
   fallback: string
 }
 
-export type AdviceLlmTrace = {
+type AdviceLlmTrace = {
   reply: string
   sections: AdviceSectionFlags
   llmInput: { question: string; facts: Record<string, unknown> }

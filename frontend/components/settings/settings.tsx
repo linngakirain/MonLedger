@@ -31,10 +31,10 @@ export function Settings() {
   const [view, setView] = useState<SettingsView>('home')
   const [ready, setReady] = useState(false)
   const [username, setUsername] = useState('')
-  const [displayCurrency, setDisplayCurrency] = useState<string>(DEFAULT_CURRENCY)
-  const [draftDisplayCurrency, setDraftDisplayCurrency] = useState<string>(
-    DEFAULT_CURRENCY,
-  )
+  const [displayCurrency, setDisplayCurrency] =
+    useState<string>(DEFAULT_CURRENCY)
+  const [draftDisplayCurrency, setDraftDisplayCurrency] =
+    useState<string>(DEFAULT_CURRENCY)
   const [rules, setRules] = useState<CategoryRule[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [keyword, setKeyword] = useState('')
@@ -265,8 +265,7 @@ export function Settings() {
           message?: string
         } | null
         setFormError(
-          body?.message ??
-            'Remove keyword rules that use this category first.',
+          body?.message ?? 'Remove keyword rules that use this category first.',
         )
         return false
       }
@@ -393,11 +392,7 @@ export function Settings() {
 
   function finishCategoryEdit() {
     if (categoryDraftDirty()) {
-      if (
-        !window.confirm(
-          'Discard unsaved category type changes?',
-        )
-      ) {
+      if (!window.confirm('Discard unsaved category type changes?')) {
         return
       }
     }
@@ -625,8 +620,8 @@ export function Settings() {
               Auto-categorize remarks
             </p>
             <p className="text-muted-foreground mt-3 text-sm font-normal">
-              If a remark contains the keyword, that category is used. Categories
-              must exist under Categories first.
+              If a remark contains the keyword, that category is used.
+              Categories must exist under Categories first.
             </p>
             <form
               className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0"
@@ -669,7 +664,9 @@ export function Settings() {
             </form>
             <FormError message={formError} className="mt-4" />
             {rules.length === 0 ? (
-              <p className="text-muted-foreground mt-6 text-sm">No rules yet.</p>
+              <p className="text-muted-foreground mt-6 text-sm">
+                No rules yet.
+              </p>
             ) : (
               <ul className="mt-6">
                 {rules.map((rule) => (
@@ -805,9 +802,7 @@ export function Settings() {
                       {title}
                     </h2>
                     {items.length === 0 ? (
-                      <p className="text-muted-foreground mt-3 text-sm">
-                        None
-                      </p>
+                      <p className="text-muted-foreground mt-3 text-sm">None</p>
                     ) : (
                       <ul className="mt-3">
                         {items.map((item) => (

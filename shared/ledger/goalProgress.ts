@@ -77,8 +77,12 @@ export function goalProgress(
     )
     const projectedAddCents =
       assumption?.monthly != null && Number.isFinite(assumption.monthly)
-        ? Math.round((toCents(assumption.monthly) * daysLeft) / averageMonthDays)
-        : Math.round(((incomeCents - expenditureCents) * daysLeft) / elapsedDays)
+        ? Math.round(
+            (toCents(assumption.monthly) * daysLeft) / averageMonthDays,
+          )
+        : Math.round(
+            ((incomeCents - expenditureCents) * daysLeft) / elapsedDays,
+          )
     projected = fromCents(toCents(saved) + projectedAddCents)
   }
   const likelihood = reached

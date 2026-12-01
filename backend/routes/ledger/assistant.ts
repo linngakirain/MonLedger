@@ -193,9 +193,7 @@ function inferNumbersIntent(
   if (isCoachingQuestion(question)) {
     return { intent: 'unknown' }
   }
-  if (
-    /\b(wallet|wallets|balance|balances|account balance)\b/.test(q)
-  ) {
+  if (/\b(wallet|wallets|balance|balances|account balance)\b/.test(q)) {
     return { intent: 'wallet_balances' }
   }
   if (
@@ -220,10 +218,7 @@ function inferNumbersIntent(
     return { intent: 'category_total', category }
   }
   const goal = resolveGoalFromQuestion(question, goals)
-  if (
-    goal != null &&
-    /\b(goal|progress|saved|saving|on track)\b/.test(q)
-  ) {
+  if (goal != null && /\b(goal|progress|saved|saving|on track)\b/.test(q)) {
     return { intent: 'goal_status', goal }
   }
   if (
@@ -327,9 +322,7 @@ async function askAdvice(
   const db = req.app.locals.db
   const [goals, displayRows] = await Promise.all([
     loadGoals(db, userId),
-    db.query('SELECT display_currency FROM users WHERE user_id = $1', [
-      userId,
-    ]),
+    db.query('SELECT display_currency FROM users WHERE user_id = $1', [userId]),
   ])
   const displayCurrency =
     (displayRows.rows[0]?.display_currency as string | null) || 'HKD'
@@ -364,7 +357,10 @@ async function askAdvice(
     return ratesUnavailable(res)
   }
 
-  const llmFacts = factsForLlm(built.facts) as unknown as Record<string, unknown>
+  const llmFacts = factsForLlm(built.facts) as unknown as Record<
+    string,
+    unknown
+  >
   const traced = await replyFromFacts({
     apiKey,
     model,
@@ -447,9 +443,7 @@ async function askNumbers(
     db.query('SELECT name FROM wallets WHERE user_id = $1 ORDER BY wallet_id', [
       userId,
     ]),
-    db.query('SELECT display_currency FROM users WHERE user_id = $1', [
-      userId,
-    ]),
+    db.query('SELECT display_currency FROM users WHERE user_id = $1', [userId]),
   ])
 
   const categories = categoryRows.rows.map((row) => String(row.name))
@@ -458,11 +452,7 @@ async function askNumbers(
     (displayRows.rows[0]?.display_currency as string | null) || 'HKD'
 
   const goalNames = goals.map((goal) => goal.name)
-  const inferred = inferNumbersIntent(
-    req.body.question,
-    categories,
-    goalNames,
-  )
+  const inferred = inferNumbersIntent(req.body.question, categories, goalNames)
   // Skip classify when heuristic already has a confident non-unknown intent.
   const heuristicConfident =
     inferred != null &&
@@ -648,7 +638,11 @@ async function askNumbers(
   }
   if (goal == null) {
     try {
-      const inferredName = await inferGoalName(apiKey, req.body.question, goalNames)
+      const inferredName = await inferGoalName(
+        apiKey,
+        req.body.question,
+        goalNames,
+      )
       goal = matchGoal(goals, inferredName ?? undefined)
     } catch {
       goal = null

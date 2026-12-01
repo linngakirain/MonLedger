@@ -186,13 +186,15 @@ export async function autofillTransaction(
   }
 
   if (!configured || credentials == null) {
-    return res.status(StatusCode.OK).json(
-      emptyDraft(
-        receipt,
-        false,
-        'Click your username to open user account settings and add an HKU API key for receipt autofill.',
-      ),
-    )
+    return res
+      .status(StatusCode.OK)
+      .json(
+        emptyDraft(
+          receipt,
+          false,
+          'Click your username to open user account settings and add an HKU API key for receipt autofill.',
+        ),
+      )
   }
 
   const userId = req.user.userId

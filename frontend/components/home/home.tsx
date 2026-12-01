@@ -61,7 +61,8 @@ export function Home() {
   const router = useRouter()
   const [ready, setReady] = useState(false)
   const [username, setUsername] = useState('')
-  const [displayCurrency, setDisplayCurrency] = useState<string>(DEFAULT_CURRENCY)
+  const [displayCurrency, setDisplayCurrency] =
+    useState<string>(DEFAULT_CURRENCY)
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [rules, setRules] = useState<CategoryRule[]>([])
@@ -141,7 +142,10 @@ export function Home() {
       body: JSON.stringify(body),
     })
     if (response.status === 400) {
-      return { ok: false as const, message: 'Check the amount, time, wallet, and category.' }
+      return {
+        ok: false as const,
+        message: 'Check the amount, time, wallet, and category.',
+      }
     }
     if (response.status === 404) {
       return { ok: false as const, message: 'That wallet is no longer there.' }
@@ -420,8 +424,7 @@ export function Home() {
         text: body.text,
         configured: body.configured,
         amount: body.amount,
-        direction:
-          body.direction ?? (body.configured ? 'out' : null),
+        direction: body.direction ?? (body.configured ? 'out' : null),
         category: body.category,
         ts: body.ts,
         remark: body.remark,
@@ -503,9 +506,7 @@ export function Home() {
     if (!window.confirm('Delete this transaction?')) {
       return
     }
-    if (
-      !window.confirm('This cannot be undone. Delete permanently?')
-    ) {
+    if (!window.confirm('This cannot be undone. Delete permanently?')) {
       return
     }
     setFormError('')
@@ -653,7 +654,9 @@ export function Home() {
                 </ul>
               )}
               {rateError === '' ? null : (
-                <p className="text-muted-foreground mt-2 text-sm">{rateError}</p>
+                <p className="text-muted-foreground mt-2 text-sm">
+                  {rateError}
+                </p>
               )}
 
               <h1 className="mt-8 text-sm font-medium">Accounts</h1>
@@ -720,391 +723,398 @@ export function Home() {
               </button>
             )}
             <h2 className="text-sm font-medium">Transactions</h2>
-          {wallets.length === 0 ? (
-            <p className="text-muted-foreground mt-4 text-sm">
-              Add a wallet in Settings before recording transactions.
-            </p>
-          ) : null}
-          {wallets.length === 0 ? null : (
-            <div
-              ref={transactionFormRef}
-              key={editingId == null ? 'create' : `edit-${editMotionKey}`}
-              className={
-                editingId == null ? 'mt-4' : 'animate-edit-nudge mt-4'
-              }
-            >
-            <form
-              className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
-              onSubmit={onSubmitTransaction}
-            >
-              <Field label="Wallet" htmlFor="wallet">
-                <Select
-                  id="wallet"
-                  value={walletId}
-                  aria-invalid={fieldErrors.wallet === true}
-                  className={invalidClass(fieldErrors.wallet)}
-                  onChange={(event) => {
-                    setWalletId(event.target.value)
-                    setFieldErrors((current) => ({
-                      ...current,
-                      wallet: false,
-                    }))
-                  }}
-                >
-                  <option value="">Select a wallet</option>
-                  {wallets.map((wallet) => (
-                    <option key={wallet.walletId} value={wallet.walletId}>
-                      {wallet.name} · {wallet.currency}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Income / Expense" htmlFor="direction-out">
-                <SegmentedControl
-                  value={direction}
-                  aria-label="Income or expense"
-                  options={[
-                    { value: 'out', label: 'Expense', id: 'direction-out' },
-                    { value: 'in', label: 'Income' },
-                  ]}
-                  onChange={(next) => {
-                    setDirection(next)
-                    const options = categoriesForDirection(categories, next)
-                    if (!options.some((item) => item.name === category)) {
-                      setCategory('')
-                    }
-                  }}
-                />
-              </Field>
-              <Field label="Category" htmlFor="category">
-                <Select
-                  id="category"
-                  value={category}
-                  aria-invalid={fieldErrors.category === true}
-                  className={invalidClass(fieldErrors.category)}
-                  disabled={
-                    categoriesForDirection(categories, direction).length ===
-                      0 && category.length === 0
-                  }
-                  onChange={(event) => {
-                    setCategory(event.target.value)
-                    setFieldErrors((current) => ({
-                      ...current,
-                      category: false,
-                    }))
-                  }}
-                >
-                  <option value="">
-                    {categoriesForDirection(categories, direction).length === 0
-                      ? 'Add categories in Settings'
-                      : 'Select a category'}
-                  </option>
-                  {category.length > 0 &&
-                  !categoriesForDirection(categories, direction).some(
-                    (item) => item.name === category,
-                  ) ? (
-                    <option value={category}>{category}</option>
-                  ) : null}
-                  {categoriesForDirection(categories, direction).map(
-                    (item) => (
-                      <option key={item.name} value={item.name}>
-                        {item.name}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </Field>
-              <Field label="Amount" htmlFor="amount">
-                <Input
-                  id="amount"
-                  inputMode="decimal"
-                  value={amount}
-                  aria-invalid={fieldErrors.amount === true}
-                  className={invalidClass(fieldErrors.amount)}
-                  onChange={(event) => {
-                    setAmount(sanitizeMoneyInput(event.target.value))
-                    setFieldErrors((current) => ({
-                      ...current,
-                      amount: false,
-                    }))
-                  }}
-                />
-              </Field>
-              <Field label="Time" htmlFor="ts">
-                <Input
-                  id="ts"
-                  type="datetime-local"
-                  value={ts}
-                  aria-invalid={fieldErrors.ts === true}
-                  className={`appearance-none ${invalidClass(fieldErrors.ts)}`}
-                  onChange={(event) => {
-                    setTs(event.target.value)
-                    setFieldErrors((current) => ({ ...current, ts: false }))
-                  }}
-                />
-              </Field>
-              <Field label="Remark" htmlFor="remark">
-                <Input
-                  id="remark"
-                  value={remark}
-                  maxLength={80}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    setRemark(next)
-                    const matched = categoryForRemark(next, rules)
-                    if (
-                      matched != null &&
-                      categoriesForDirection(categories, direction).some(
-                        (item) => item.name === matched,
-                      )
-                    ) {
-                      setCategory(matched)
-                    }
-                  }}
-                />
-              </Field>
-              <div className="flex items-center gap-4 sm:col-span-2">
-                <Button
-                  type="submit"
-                  className="h-12 text-base lg:h-9 lg:text-sm"
-                  disabled={submitting || reading}
-                >
-                  {editingId == null
-                    ? 'Add transaction'
-                    : 'Update transaction'}
-                </Button>
-                <input
-                  ref={receiptRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf"
-                  className="sr-only"
-                  onChange={onReceipt}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={reading ? 'Reading receipt' : 'Upload receipt'}
-                  className="h-12 w-12 p-0 lg:h-9 lg:w-9"
-                  disabled={reading || submitting}
-                  onClick={() => receiptRef.current?.click()}
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    aria-hidden="true"
-                    className="size-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  >
-                    <path d="M4 2.5h6l2 2V13.5H4V2.5z" />
-                    <path d="M10 2.5V4.5h2M6 7.5h4M6 10h4" />
-                  </svg>
-                </Button>
-                {editingId == null ? null : (
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                    disabled={submitting}
-                    onClick={cancelEdit}
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </form>
-            </div>
-          )}
-
-          <FormError message={formError} className="mt-4" />
-
-          <div className="mt-8 flex items-center justify-between gap-3">
-            <h3 className="text-sm font-medium">Transaction record</h3>
-            {transactions.length === 0 ? null : (
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                disabled={submitting}
-                onClick={() => {
-                  if (listEditMode) {
-                    finishListEditMode()
-                    return
-                  }
-                  setListEditMode(true)
-                }}
+            {wallets.length === 0 ? (
+              <p className="text-muted-foreground mt-4 text-sm">
+                Add a wallet in Settings before recording transactions.
+              </p>
+            ) : null}
+            {wallets.length === 0 ? null : (
+              <div
+                ref={transactionFormRef}
+                key={editingId == null ? 'create' : `edit-${editMotionKey}`}
+                className={
+                  editingId == null ? 'mt-4' : 'animate-edit-nudge mt-4'
+                }
               >
-                {listEditMode ? 'Done' : 'Edit'}
-              </button>
-            )}
-          </div>
-
-          {transactions.length === 0 ? (
-            <p className="text-muted-foreground mt-3 text-sm">
-              No transactions yet.
-            </p>
-          ) : (
-            <>
-              <ul className="mt-3 lg:hidden">
-                {transactions.map((transaction) => {
-                  const amount = transactionAmount(transaction)
-                  const selected =
-                    listEditMode &&
-                    editingTransactionId === transaction.transactionId
-                  return (
-                    <li
-                      key={transaction.transactionId}
-                      className={`min-w-0 border-b py-3 ${
-                        selected ? 'bg-muted' : ''
-                      } ${listEditMode ? 'cursor-pointer' : ''}`}
-                      onClick={() => {
-                        if (listEditMode) {
-                          beginEdit(transaction)
-                        }
+                <form
+                  className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
+                  onSubmit={onSubmitTransaction}
+                >
+                  <Field label="Wallet" htmlFor="wallet">
+                    <Select
+                      id="wallet"
+                      value={walletId}
+                      aria-invalid={fieldErrors.wallet === true}
+                      className={invalidClass(fieldErrors.wallet)}
+                      onChange={(event) => {
+                        setWalletId(event.target.value)
+                        setFieldErrors((current) => ({
+                          ...current,
+                          wallet: false,
+                        }))
                       }}
                     >
-                      <div className="flex gap-3">
+                      <option value="">Select a wallet</option>
+                      {wallets.map((wallet) => (
+                        <option key={wallet.walletId} value={wallet.walletId}>
+                          {wallet.name} · {wallet.currency}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Income / Expense" htmlFor="direction-out">
+                    <SegmentedControl
+                      value={direction}
+                      aria-label="Income or expense"
+                      options={[
+                        { value: 'out', label: 'Expense', id: 'direction-out' },
+                        { value: 'in', label: 'Income' },
+                      ]}
+                      onChange={(next) => {
+                        setDirection(next)
+                        const options = categoriesForDirection(categories, next)
+                        if (!options.some((item) => item.name === category)) {
+                          setCategory('')
+                        }
+                      }}
+                    />
+                  </Field>
+                  <Field label="Category" htmlFor="category">
+                    <Select
+                      id="category"
+                      value={category}
+                      aria-invalid={fieldErrors.category === true}
+                      className={invalidClass(fieldErrors.category)}
+                      disabled={
+                        categoriesForDirection(categories, direction).length ===
+                          0 && category.length === 0
+                      }
+                      onChange={(event) => {
+                        setCategory(event.target.value)
+                        setFieldErrors((current) => ({
+                          ...current,
+                          category: false,
+                        }))
+                      }}
+                    >
+                      <option value="">
+                        {categoriesForDirection(categories, direction)
+                          .length === 0
+                          ? 'Add categories in Settings'
+                          : 'Select a category'}
+                      </option>
+                      {category.length > 0 &&
+                      !categoriesForDirection(categories, direction).some(
+                        (item) => item.name === category,
+                      ) ? (
+                        <option value={category}>{category}</option>
+                      ) : null}
+                      {categoriesForDirection(categories, direction).map(
+                        (item) => (
+                          <option key={item.name} value={item.name}>
+                            {item.name}
+                          </option>
+                        ),
+                      )}
+                    </Select>
+                  </Field>
+                  <Field label="Amount" htmlFor="amount">
+                    <Input
+                      id="amount"
+                      inputMode="decimal"
+                      value={amount}
+                      aria-invalid={fieldErrors.amount === true}
+                      className={invalidClass(fieldErrors.amount)}
+                      onChange={(event) => {
+                        setAmount(sanitizeMoneyInput(event.target.value))
+                        setFieldErrors((current) => ({
+                          ...current,
+                          amount: false,
+                        }))
+                      }}
+                    />
+                  </Field>
+                  <Field label="Time" htmlFor="ts">
+                    <Input
+                      id="ts"
+                      type="datetime-local"
+                      value={ts}
+                      aria-invalid={fieldErrors.ts === true}
+                      className={`appearance-none ${invalidClass(fieldErrors.ts)}`}
+                      onChange={(event) => {
+                        setTs(event.target.value)
+                        setFieldErrors((current) => ({ ...current, ts: false }))
+                      }}
+                    />
+                  </Field>
+                  <Field label="Remark" htmlFor="remark">
+                    <Input
+                      id="remark"
+                      value={remark}
+                      maxLength={80}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        setRemark(next)
+                        const matched = categoryForRemark(next, rules)
+                        if (
+                          matched != null &&
+                          categoriesForDirection(categories, direction).some(
+                            (item) => item.name === matched,
+                          )
+                        ) {
+                          setCategory(matched)
+                        }
+                      }}
+                    />
+                  </Field>
+                  <div className="flex items-center gap-4 sm:col-span-2">
+                    <Button
+                      type="submit"
+                      className="h-12 text-base lg:h-9 lg:text-sm"
+                      disabled={submitting || reading}
+                    >
+                      {editingId == null
+                        ? 'Add transaction'
+                        : 'Update transaction'}
+                    </Button>
+                    <input
+                      ref={receiptRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf"
+                      className="sr-only"
+                      onChange={onReceipt}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={
+                        reading ? 'Reading receipt' : 'Upload receipt'
+                      }
+                      className="h-12 w-12 p-0 lg:h-9 lg:w-9"
+                      disabled={reading || submitting}
+                      onClick={() => receiptRef.current?.click()}
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        className="size-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                      >
+                        <path d="M4 2.5h6l2 2V13.5H4V2.5z" />
+                        <path d="M10 2.5V4.5h2M6 7.5h4M6 10h4" />
+                      </svg>
+                    </Button>
+                    {editingId == null ? null : (
+                      <button
+                        type="button"
+                        className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                        disabled={submitting}
+                        onClick={cancelEdit}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <FormError message={formError} className="mt-4" />
+
+            <div className="mt-8 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-medium">Transaction record</h3>
+              {transactions.length === 0 ? null : (
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                  disabled={submitting}
+                  onClick={() => {
+                    if (listEditMode) {
+                      finishListEditMode()
+                      return
+                    }
+                    setListEditMode(true)
+                  }}
+                >
+                  {listEditMode ? 'Done' : 'Edit'}
+                </button>
+              )}
+            </div>
+
+            {transactions.length === 0 ? (
+              <p className="text-muted-foreground mt-3 text-sm">
+                No transactions yet.
+              </p>
+            ) : (
+              <>
+                <ul className="mt-3 lg:hidden">
+                  {transactions.map((transaction) => {
+                    const amount = transactionAmount(transaction)
+                    const selected =
+                      listEditMode &&
+                      editingTransactionId === transaction.transactionId
+                    return (
+                      <li
+                        key={transaction.transactionId}
+                        className={`min-w-0 border-b py-3 ${
+                          selected ? 'bg-muted' : ''
+                        } ${listEditMode ? 'cursor-pointer' : ''}`}
+                        onClick={() => {
+                          if (listEditMode) {
+                            beginEdit(transaction)
+                          }
+                        }}
+                      >
+                        <div className="flex gap-3">
+                          {listEditMode ? (
+                            <button
+                              type="button"
+                              aria-label="Delete transaction"
+                              className="text-destructive inline-flex size-11 shrink-0 items-center justify-center text-lg leading-none"
+                              disabled={submitting}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                void onDeleteTransaction(transaction.entryId)
+                              }}
+                            >
+                              ×
+                            </button>
+                          ) : null}
+                          <div className="min-w-0 flex-1">
+                            <p className="flex items-baseline justify-between gap-3 text-sm">
+                              <span className="min-w-0 truncate tabular-nums">
+                                {formatTime(transaction.ts)}
+                              </span>
+                              <span
+                                className={`shrink-0 text-right tabular-nums ${
+                                  amount < 0
+                                    ? 'text-destructive'
+                                    : 'text-income'
+                                }`}
+                              >
+                                {formatMoney(amount)}{' '}
+                                {transactionCurrency(transaction)}
+                              </span>
+                            </p>
+                            <p className="mt-1 truncate text-sm">
+                              {walletLabel(transaction)}
+                            </p>
+                            <p className="mt-1 text-sm break-words">
+                              {transaction.category}
+                            </p>
+                            {transaction.remark ? (
+                              <p className="text-muted-foreground mt-1 text-sm break-words">
+                                {transaction.remark}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="mt-3 hidden min-w-0 overflow-x-auto lg:block">
+                  <table className="w-full table-fixed border-collapse text-left text-sm">
+                    <thead className="text-muted-foreground border-b text-xs uppercase">
+                      <tr>
                         {listEditMode ? (
-                          <button
-                            type="button"
-                            aria-label="Delete transaction"
-                            className="text-destructive inline-flex size-11 shrink-0 items-center justify-center text-lg leading-none"
-                            disabled={submitting}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              void onDeleteTransaction(transaction.entryId)
+                          <th className="w-12 py-2 pr-2 text-left font-medium">
+                            <span className="sr-only">Delete</span>
+                          </th>
+                        ) : null}
+                        <th className="w-[22%] py-2 pr-4 text-left font-medium">
+                          Time
+                        </th>
+                        <th className="w-[20%] py-2 pr-4 text-left font-medium">
+                          Wallet
+                        </th>
+                        <th className="w-36 py-2 pr-2 text-left font-medium">
+                          Category
+                        </th>
+                        <th className="w-44 py-2 pr-8 text-right font-medium">
+                          Amount
+                        </th>
+                        <th className="py-2 pl-4 text-left font-medium">
+                          Remark
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transactions.map((transaction) => {
+                        const amount = transactionAmount(transaction)
+                        const selected =
+                          listEditMode &&
+                          editingTransactionId === transaction.transactionId
+                        return (
+                          <tr
+                            key={transaction.transactionId}
+                            className={`border-b ${
+                              listEditMode ? 'cursor-pointer' : ''
+                            }`}
+                            onClick={() => {
+                              if (listEditMode) {
+                                beginEdit(transaction)
+                              }
                             }}
                           >
-                            ×
-                          </button>
-                        ) : null}
-                        <div className="min-w-0 flex-1">
-                          <p className="flex items-baseline justify-between gap-3 text-sm">
-                            <span className="min-w-0 truncate tabular-nums">
+                            {listEditMode ? (
+                              <td
+                                className={`py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label="Delete transaction"
+                                  className="text-destructive inline-flex size-9 items-center justify-center text-lg leading-none"
+                                  disabled={submitting}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    void onDeleteTransaction(
+                                      transaction.entryId,
+                                    )
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              </td>
+                            ) : null}
+                            <td
+                              className={`py-3 pr-4 text-left tabular-nums ${selected ? 'bg-muted' : ''}`}
+                            >
                               {formatTime(transaction.ts)}
-                            </span>
-                            <span
-                              className={`shrink-0 text-right tabular-nums ${
-                                amount < 0 ? 'text-destructive' : 'text-income'
-                              }`}
+                            </td>
+                            <td
+                              className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
+                            >
+                              {walletLabel(transaction)}
+                            </td>
+                            <td
+                              className={`w-36 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
+                            >
+                              {transaction.category}
+                            </td>
+                            <td
+                              className={`w-44 py-3 pr-8 text-right tabular-nums ${
+                                selected ? 'bg-muted' : ''
+                              } ${amount < 0 ? 'text-destructive' : 'text-income'}`}
                             >
                               {formatMoney(amount)}{' '}
                               {transactionCurrency(transaction)}
-                            </span>
-                          </p>
-                          <p className="mt-1 truncate text-sm">
-                            {walletLabel(transaction)}
-                          </p>
-                          <p className="mt-1 text-sm break-words">
-                            {transaction.category}
-                          </p>
-                          {transaction.remark ? (
-                            <p className="text-muted-foreground mt-1 text-sm break-words">
-                              {transaction.remark}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-              <div className="mt-3 hidden min-w-0 overflow-x-auto lg:block">
-                <table className="w-full table-fixed border-collapse text-left text-sm">
-                  <thead className="text-muted-foreground border-b text-xs uppercase">
-                    <tr>
-                      {listEditMode ? (
-                        <th className="w-12 py-2 pr-2 text-left font-medium">
-                          <span className="sr-only">Delete</span>
-                        </th>
-                      ) : null}
-                      <th className="w-[22%] py-2 pr-4 text-left font-medium">
-                        Time
-                      </th>
-                      <th className="w-[20%] py-2 pr-4 text-left font-medium">
-                        Wallet
-                      </th>
-                      <th className="w-36 py-2 pr-2 text-left font-medium">
-                        Category
-                      </th>
-                      <th className="w-44 py-2 pr-8 text-right font-medium">
-                        Amount
-                      </th>
-                      <th className="py-2 pl-4 text-left font-medium">
-                        Remark
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {transactions.map((transaction) => {
-                      const amount = transactionAmount(transaction)
-                      const selected =
-                        listEditMode &&
-                        editingTransactionId === transaction.transactionId
-                      return (
-                        <tr
-                          key={transaction.transactionId}
-                          className={`border-b ${
-                            listEditMode ? 'cursor-pointer' : ''
-                          }`}
-                          onClick={() => {
-                            if (listEditMode) {
-                              beginEdit(transaction)
-                            }
-                          }}
-                        >
-                          {listEditMode ? (
-                            <td
-                              className={`py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
-                            >
-                              <button
-                                type="button"
-                                aria-label="Delete transaction"
-                                className="text-destructive inline-flex size-9 items-center justify-center text-lg leading-none"
-                                disabled={submitting}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  void onDeleteTransaction(transaction.entryId)
-                                }}
-                              >
-                                ×
-                              </button>
                             </td>
-                          ) : null}
-                          <td
-                            className={`py-3 pr-4 text-left tabular-nums ${selected ? 'bg-muted' : ''}`}
-                          >
-                            {formatTime(transaction.ts)}
-                          </td>
-                          <td
-                            className={`truncate py-3 pr-4 text-left ${selected ? 'bg-muted' : ''}`}
-                          >
-                            {walletLabel(transaction)}
-                          </td>
-                          <td
-                            className={`w-36 truncate py-3 pr-2 text-left ${selected ? 'bg-muted' : ''}`}
-                          >
-                            {transaction.category}
-                          </td>
-                          <td
-                            className={`w-44 py-3 pr-8 text-right tabular-nums ${
-                              selected ? 'bg-muted' : ''
-                            } ${amount < 0 ? 'text-destructive' : 'text-income'}`}
-                          >
-                            {formatMoney(amount)}{' '}
-                            {transactionCurrency(transaction)}
-                          </td>
-                          <td
-                            className={`truncate py-3 pl-4 text-left ${selected ? 'bg-muted' : ''}`}
-                          >
-                            {transaction.remark}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                            <td
+                              className={`truncate py-3 pl-4 text-left ${selected ? 'bg-muted' : ''}`}
+                            >
+                              {transaction.remark}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         </div>
       </div>
@@ -1214,18 +1224,14 @@ export function Home() {
                               ? current
                               : {
                                   ...current,
-                                  walletId:
-                                    next === '' ? null : Number(next),
+                                  walletId: next === '' ? null : Number(next),
                                 },
                           )
                         }}
                       >
                         <option value="">Select a wallet</option>
                         {wallets.map((wallet) => (
-                          <option
-                            key={wallet.walletId}
-                            value={wallet.walletId}
-                          >
+                          <option key={wallet.walletId} value={wallet.walletId}>
                             {wallet.name} · {wallet.currency}
                           </option>
                         ))}

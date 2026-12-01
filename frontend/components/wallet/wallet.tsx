@@ -514,115 +514,115 @@ export function WalletHistory({ walletId }: { walletId: string }) {
                 key={`edit-${editMotionKey}`}
                 className="animate-edit-nudge"
               >
-              <form
-                className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
-                onSubmit={onSave}
-              >
-                <Field label="Income / Expense" htmlFor="direction-out">
-                  <SegmentedControl
-                    value={direction}
-                    aria-label="Income or expense"
-                    options={[
-                      { value: 'out', label: 'Expense', id: 'direction-out' },
-                      { value: 'in', label: 'Income' },
-                    ]}
-                    onChange={(next) => {
-                      setDirection(next)
-                      const options = categoriesForDirection(categories, next)
-                      if (!options.some((item) => item.name === category)) {
-                        setCategory('')
+                <form
+                  className="grid items-start gap-x-4 gap-y-3 sm:grid-cols-2 [&>*]:min-w-0"
+                  onSubmit={onSave}
+                >
+                  <Field label="Income / Expense" htmlFor="direction-out">
+                    <SegmentedControl
+                      value={direction}
+                      aria-label="Income or expense"
+                      options={[
+                        { value: 'out', label: 'Expense', id: 'direction-out' },
+                        { value: 'in', label: 'Income' },
+                      ]}
+                      onChange={(next) => {
+                        setDirection(next)
+                        const options = categoriesForDirection(categories, next)
+                        if (!options.some((item) => item.name === category)) {
+                          setCategory('')
+                        }
+                      }}
+                    />
+                  </Field>
+                  <Field label="Category" htmlFor="category">
+                    <Select
+                      id="category"
+                      value={category}
+                      disabled={
+                        categoriesForDirection(categories, direction).length ===
+                          0 && category.length === 0
                       }
-                    }}
-                  />
-                </Field>
-                <Field label="Category" htmlFor="category">
-                  <Select
-                    id="category"
-                    value={category}
-                    disabled={
-                      categoriesForDirection(categories, direction).length ===
-                        0 && category.length === 0
-                    }
-                    onChange={(event) => setCategory(event.target.value)}
-                  >
-                    <option value="">
-                      {categoriesForDirection(categories, direction).length ===
-                      0
-                        ? 'Add categories in Settings'
-                        : 'Select a category'}
-                    </option>
-                    {category.length > 0 &&
-                    !categoriesForDirection(categories, direction).some(
-                      (item) => item.name === category,
-                    ) ? (
-                      <option value={category}>{category}</option>
-                    ) : null}
-                    {categoriesForDirection(categories, direction).map(
-                      (item) => (
-                        <option key={item.name} value={item.name}>
-                          {item.name}
-                        </option>
-                      ),
-                    )}
-                  </Select>
-                </Field>
-                <Field label="Amount" htmlFor="amount">
-                  <Input
-                    id="amount"
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(event) =>
-                      setAmount(sanitizeMoneyInput(event.target.value))
-                    }
-                  />
-                </Field>
-                <Field label="Time" htmlFor="ts">
-                  <Input
-                    id="ts"
-                    type="datetime-local"
-                    value={ts}
-                    className="appearance-none"
-                    onChange={(event) => setTs(event.target.value)}
-                  />
-                </Field>
-                <Field label="Remark" htmlFor="remark">
-                  <Input
-                    id="remark"
-                    value={remark}
-                    maxLength={80}
-                    onChange={(event) => {
-                      const next = event.target.value
-                      setRemark(next)
-                      const matched = categoryForRemark(next, rules)
-                      if (
-                        matched != null &&
-                        categoriesForDirection(categories, direction).some(
-                          (item) => item.name === matched,
-                        )
-                      ) {
-                        setCategory(matched)
+                      onChange={(event) => setCategory(event.target.value)}
+                    >
+                      <option value="">
+                        {categoriesForDirection(categories, direction)
+                          .length === 0
+                          ? 'Add categories in Settings'
+                          : 'Select a category'}
+                      </option>
+                      {category.length > 0 &&
+                      !categoriesForDirection(categories, direction).some(
+                        (item) => item.name === category,
+                      ) ? (
+                        <option value={category}>{category}</option>
+                      ) : null}
+                      {categoriesForDirection(categories, direction).map(
+                        (item) => (
+                          <option key={item.name} value={item.name}>
+                            {item.name}
+                          </option>
+                        ),
+                      )}
+                    </Select>
+                  </Field>
+                  <Field label="Amount" htmlFor="amount">
+                    <Input
+                      id="amount"
+                      inputMode="decimal"
+                      value={amount}
+                      onChange={(event) =>
+                        setAmount(sanitizeMoneyInput(event.target.value))
                       }
-                    }}
-                  />
-                </Field>
-                <div className="flex items-center gap-4 sm:col-span-2">
-                  <Button
-                    type="submit"
-                    className="h-12 text-base lg:h-9 lg:text-sm"
-                    disabled={submitting}
-                  >
-                    Update transaction
-                  </Button>
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                    disabled={submitting}
-                    onClick={cancelEdit}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
+                    />
+                  </Field>
+                  <Field label="Time" htmlFor="ts">
+                    <Input
+                      id="ts"
+                      type="datetime-local"
+                      value={ts}
+                      className="appearance-none"
+                      onChange={(event) => setTs(event.target.value)}
+                    />
+                  </Field>
+                  <Field label="Remark" htmlFor="remark">
+                    <Input
+                      id="remark"
+                      value={remark}
+                      maxLength={80}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        setRemark(next)
+                        const matched = categoryForRemark(next, rules)
+                        if (
+                          matched != null &&
+                          categoriesForDirection(categories, direction).some(
+                            (item) => item.name === matched,
+                          )
+                        ) {
+                          setCategory(matched)
+                        }
+                      }}
+                    />
+                  </Field>
+                  <div className="flex items-center gap-4 sm:col-span-2">
+                    <Button
+                      type="submit"
+                      className="h-12 text-base lg:h-9 lg:text-sm"
+                      disabled={submitting}
+                    >
+                      Update transaction
+                    </Button>
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+                      disabled={submitting}
+                      onClick={cancelEdit}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
             <TransactionList
