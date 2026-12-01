@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AssistantPost } from '@monledger/shared/schema/index'
 import { formatMoney } from '../../../frontend/lib/format.ts'
+import { roundMoney } from '../../../shared/ledger/money.ts'
 import { StatusCode } from '@monledger/shared/types/statusCode'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
@@ -309,7 +310,7 @@ async function loadGoals(db: Pool, userId: number) {
   )
   return goalRows.rows.map((row) => ({
     name: String(row.name),
-    target: Math.round(Number(row.target) * 100) / 100,
+    target: roundMoney(Number(row.target)),
     currency: (row.currency as string | null) ?? '',
     completion: (row.completion as string | null) ?? '',
     createdAt: String(row.created_at),

@@ -1,6 +1,7 @@
 'use client'
 
 import type { AssistantPresentation } from '@monledger/shared/schema/index'
+import { subMoney } from '@monledger/shared/ledger/money'
 import { CategoryChart } from '@/components/wallet/category-chart'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -24,7 +25,7 @@ function TotalsRow({
   currency: string
   label?: string
 }) {
-  const net = Math.round((moneyIn - moneyOut) * 100) / 100
+  const net = subMoney(moneyIn, moneyOut)
   return (
     <div>
       {label != null ? <h2 className={titleClass}>{label}</h2> : null}
@@ -358,19 +359,16 @@ export function AssistantPresentationView({
         typeof presentation.moneyIn === 'number' &&
         typeof presentation.moneyOut === 'number'
       const showGoal = presentation.goal != null
-      const topCategories = presentation.topCategories ?? []
       const trialBalance = presentation.trialBalance ?? []
       const months = presentation.months ?? []
       const spendVsPrior = presentation.spendVsPrior
       const showTb = showMonth && trialBalance.length > 0
-      const showTop = topCategories.length > 0 && !showTb
       const showMonths = months.length > 0
       const showVsPrior = spendVsPrior != null
       if (
         !showTotal &&
         !showMonth &&
         !showGoal &&
-        !showTop &&
         !showMonths &&
         !showVsPrior
       ) {
@@ -463,12 +461,6 @@ export function AssistantPresentationView({
             </div>
           ) : null}
           {showGoal ? <GoalMeter goal={presentation.goal!} /> : null}
-          {showTop ? (
-            <CategoryTable
-              rows={topCategories}
-              currency={presentation.displayCurrency}
-            />
-          ) : null}
           {showMonths ? (
             <div>
               <h2 className={titleClass}>Months summary</h2>

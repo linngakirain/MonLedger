@@ -1,4 +1,5 @@
 import type { Transaction } from '@monledger/shared/schema/index'
+import { fromCents, toCents } from '@monledger/shared/ledger/money'
 import { transactionAmount } from '@/lib/format'
 
 const monthLabels = [
@@ -49,47 +50,48 @@ function monthsEnding(month: string, count: number) {
 }
 
 function summarizeTransactions(monthTransactions: Transaction[]) {
-  let moneyIn = 0
-  let moneyOut = 0
+  let moneyInCents = 0
+  let moneyOutCents = 0
   const categoryTotals = new Map<string, number>()
   const incomeTotals = new Map<string, number>()
   const spendingTotals = new Map<string, number>()
   for (const transaction of monthTransactions) {
-    moneyIn += transaction.debit
-    moneyOut += transaction.credit
+    moneyInCents += toCents(transaction.debit)
+    moneyOutCents += toCents(transaction.credit)
     categoryTotals.set(
       transaction.category,
       (categoryTotals.get(transaction.category) ?? 0) +
-        transactionAmount(transaction),
+        toCents(transactionAmount(transaction)),
     )
     if (transaction.debit > 0) {
       incomeTotals.set(
         transaction.category,
-        (incomeTotals.get(transaction.category) ?? 0) + transaction.debit,
+        (incomeTotals.get(transaction.category) ?? 0) +
+          toCents(transaction.debit),
       )
     }
     if (transaction.credit > 0) {
       spendingTotals.set(
         transaction.category,
-        (spendingTotals.get(transaction.category) ?? 0) + transaction.credit,
+        (spendingTotals.get(transaction.category) ?? 0) +
+          toCents(transaction.credit),
       )
     }
   }
   function ranked(map: Map<string, number>) {
     return [...map.entries()]
-      .map(
-        ([name, total]) =>
-          [name, Math.round(total * 100) / 100] as [string, number],
-      )
+      .map(([name, cents]) => [name, fromCents(cents)] as [string, number])
       .sort((a, b) => {
         const bySize = b[1] - a[1]
         return bySize === 0 ? a[0].localeCompare(b[0]) : bySize
       })
   }
-  const categories = [...categoryTotals.entries()].sort((a, b) => {
-    const bySize = Math.abs(b[1]) - Math.abs(a[1])
-    return bySize === 0 ? a[0].localeCompare(b[0]) : bySize
-  })
+  const categories = [...categoryTotals.entries()]
+    .map(([name, cents]) => [name, fromCents(cents)] as [string, number])
+    .sort((a, b) => {
+      const bySize = Math.abs(b[1]) - Math.abs(a[1])
+      return bySize === 0 ? a[0].localeCompare(b[0]) : bySize
+    })
   const incomeByCategory = ranked(incomeTotals)
   const spendingByCategory = ranked(spendingTotals)
   const largestCategory = categories.reduce(
@@ -98,8 +100,8 @@ function summarizeTransactions(monthTransactions: Transaction[]) {
   )
   return {
     monthTransactions,
-    moneyIn: Math.round(moneyIn * 100) / 100,
-    moneyOut: Math.round(moneyOut * 100) / 100,
+    moneyIn: fromCents(moneyInCents),
+    moneyOut: fromCents(moneyOutCents),
     categories,
     incomeByCategory,
     spendingByCategory,
@@ -125,20 +127,20 @@ export function chartEndFor(chartEnd: string, next: string, count = 6) {
 export function monthTrend(transactions: Transaction[], month: string) {
   const trend = monthsEnding(month, 6).map((key) => {
     const prefix = key.replace('-', '')
-    let inflow = 0
-    let outflow = 0
+    let inflowCents = 0
+    let outflowCents = 0
     for (const transaction of transactions) {
       if (!transaction.ts.startsWith(prefix)) {
         continue
       }
-      inflow += transaction.debit
-      outflow += transaction.credit
+      inflowCents += toCents(transaction.debit)
+      outflowCents += toCents(transaction.credit)
     }
     return {
       key,
       label: monthLabels[Number(key.slice(5, 7)) - 1] ?? key,
-      inflow: Math.round(inflow * 100) / 100,
-      outflow: Math.round(outflow * 100) / 100,
+      inflow: fromCents(inflowCents),
+      outflow: fromCents(outflowCents),
     }
   })
   return trend
@@ -194,19 +196,19 @@ function aggregateRange(
   startDay: string,
   endDay: string,
 ) {
-  let inflow = 0
-  let outflow = 0
+  let inflowCents = 0
+  let outflowCents = 0
   for (const transaction of transactions) {
     const day = dayKey(transaction.ts)
     if (day < startDay || day > endDay) {
       continue
     }
-    inflow += transaction.debit
-    outflow += transaction.credit
+    inflowCents += toCents(transaction.debit)
+    outflowCents += toCents(transaction.credit)
   }
   return {
-    inflow: Math.round(inflow * 100) / 100,
-    outflow: Math.round(outflow * 100) / 100,
+    inflow: fromCents(inflowCents),
+    outflow: fromCents(outflowCents),
   }
 }
 

@@ -1,5 +1,6 @@
 import type { Response } from 'express'
 import type { RateConvert } from '@monledger/shared/schema/index'
+import { fromCents } from '../../../shared/ledger/money.ts'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { env } from '#src/env'
@@ -56,7 +57,7 @@ export async function convertAmount(amount: number, from: string, to: string) {
   if (rate == null) {
     return null
   }
-  return Math.round(amount * rate * 100) / 100
+  return fromCents(Math.round(amount * rate * 100))
 }
 
 export async function convertRates(

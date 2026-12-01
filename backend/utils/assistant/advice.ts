@@ -1,6 +1,12 @@
 import type { Pool } from 'pg'
 import { formatDollar } from '../../../frontend/lib/format.ts'
-import { roundMoney } from '../../../shared/ledger/goalProgress.ts'
+import {
+  fromCents,
+  roundMoney,
+  subMoney,
+  sumMoney,
+  toCents,
+} from '../../../shared/ledger/money.ts'
 import {
   chatCompletions,
   type GenaiModel,
@@ -349,14 +355,14 @@ export async function buildAdviceFacts(
     return { ok: false, error: 'rates' }
   }
 
-  let total = 0
+  const displayBalances: number[] = []
   for (const wallet of balances.wallets) {
     if (wallet.displayBalance == null) {
       return { ok: false, error: 'rates' }
     }
-    total += wallet.displayBalance
+    displayBalances.push(wallet.displayBalance)
   }
-  total = roundMoney(total)
+  const total = sumMoney(displayBalances)
 
   const previous = priorMonth(month)
   const previousKey = previous.replace('-', '')
@@ -421,7 +427,7 @@ export async function buildAdviceFacts(
         return { ok: false, error: 'rates' }
       }
       const funded = roundMoney(totalInGoalCcy)
-      const need = roundMoney(Math.max(0, goal.target - funded))
+      const need = Math.max(0, subMoney(goal.target, funded))
       const reached = need <= 0
       const daysLeft = progress.daysLeft
       const overdue = daysLeft < 0 && !reached
@@ -433,7 +439,9 @@ export async function buildAdviceFacts(
       } else if (daysLeft === 0) {
         reqMo = need
       } else {
-        reqMo = roundMoney(need / (daysLeft / averageMonthDays))
+        reqMo = fromCents(
+          Math.round((toCents(need) * averageMonthDays) / daysLeft),
+        )
       }
       const likelyPct = reached
         ? 100

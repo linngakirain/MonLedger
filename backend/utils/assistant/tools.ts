@@ -1,5 +1,11 @@
 import type { Pool } from 'pg'
 import { goalProgress } from '../../../shared/ledger/goalProgress.ts'
+import {
+  fromCents,
+  roundMoney,
+  subMoney,
+  toCents,
+} from '../../../shared/ledger/money.ts'
 import { convertAmount, unitRate } from '../../routes/ledger/rates.ts'
 
 export type AssistantLine = {
@@ -29,8 +35,8 @@ function mapLines(
 ): AssistantLine[] {
   return rows.map((row) => ({
     ts: String(row.ts),
-    debit: Math.round(Number(row.debit) * 100) / 100,
-    credit: Math.round(Number(row.credit) * 100) / 100,
+    debit: roundMoney(Number(row.debit)),
+    credit: roundMoney(Number(row.credit)),
     category: String(row.category),
     currency: String(row.currency || 'HKD'),
   }))
@@ -84,7 +90,7 @@ export async function convertLines(
   return lines.map((line) => {
     const amount = line.debit > 0 ? line.debit : -line.credit
     const rate = rates.get(line.currency) ?? 1
-    const value = Math.round(amount * rate * 100) / 100
+    const value = fromCents(Math.round(amount * rate * 100))
     return {
       ts: line.ts,
       debit: value > 0 ? value : 0,
@@ -161,11 +167,11 @@ export async function categoryNetFacts(
     if (money == null || name === '') {
       continue
     }
-    const delta = money.debit - money.credit
-    nets.set(name, Math.round(((nets.get(name) ?? 0) + delta) * 100) / 100)
+    const deltaCents = toCents(money.debit) - toCents(money.credit)
+    nets.set(name, (nets.get(name) ?? 0) + deltaCents)
   }
   return [...nets.entries()]
-    .map(([name, net]) => ({ name, net }))
+    .map(([name, cents]) => ({ name, net: fromCents(cents) }))
     .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
 }
 
@@ -192,15 +198,15 @@ export async function monthTotals(
   if (converted == null) {
     return null
   }
-  let moneyIn = 0
-  let moneyOut = 0
+  let moneyInCents = 0
+  let moneyOutCents = 0
   for (const line of converted) {
-    moneyIn += line.debit
-    moneyOut += line.credit
+    moneyInCents += toCents(line.debit)
+    moneyOutCents += toCents(line.credit)
   }
   return {
-    moneyIn: Math.round(moneyIn * 100) / 100,
-    moneyOut: Math.round(moneyOut * 100) / 100,
+    moneyIn: fromCents(moneyInCents),
+    moneyOut: fromCents(moneyOutCents),
   }
 }
 
@@ -215,14 +221,13 @@ export async function categoryTotal(
   // Match topCategoryFacts: category "spend" is outflow (credit) for expense lines.
   // For income categories the filtered lines are credits into income; use abs net so
   // both expense and income category questions return a positive amount.
-  let outflow = 0
-  let inflow = 0
+  let outflowCents = 0
+  let inflowCents = 0
   for (const line of converted) {
-    outflow += line.credit
-    inflow += line.debit
+    outflowCents += toCents(line.credit)
+    inflowCents += toCents(line.debit)
   }
-  const total = outflow >= inflow ? outflow : inflow
-  return Math.round(total * 100) / 100
+  return fromCents(outflowCents >= inflowCents ? outflowCents : inflowCents)
 }
 
 export async function goalStatusFacts(
@@ -280,17 +285,17 @@ export async function walletBalanceFacts(db: Pool, userId: number) {
     displayBalance: number | null
   }[] = []
   for (const row of walletRows.rows) {
-    const balance = Math.round(Number(row.balance) * 100) / 100
+    const balance = roundMoney(Number(row.balance))
     const currency = (row.currency as string | null) || 'HKD'
-    const displayBalance = await convertAmount(balance, currency, displayCurrency)
-    if (displayBalance == null) {
+    const converted = await convertAmount(balance, currency, displayCurrency)
+    if (converted == null) {
       return null
     }
     wallets.push({
       name: String(row.name),
       balance,
       currency,
-      displayBalance,
+      displayBalance: roundMoney(converted),
     })
   }
   return { displayCurrency, wallets }
@@ -312,10 +317,10 @@ export async function topCategoryFacts(
       continue
     }
     const name = lines[i]?.category ?? ''
-    spent.set(name, Math.round(((spent.get(name) ?? 0) + credit) * 100) / 100)
+    spent.set(name, (spent.get(name) ?? 0) + toCents(credit))
   }
   return [...spent.entries()]
-    .map(([name, value]) => ({ name, spent: value }))
+    .map(([name, cents]) => ({ name, spent: fromCents(cents) }))
     .sort((a, b) => b.spent - a.spent)
     .slice(0, limit)
 }
@@ -337,6 +342,6 @@ export async function spendVsPriorFacts(
   return {
     currentOut: current.moneyOut,
     priorOut: prior.moneyOut,
-    delta: Math.round((current.moneyOut - prior.moneyOut) * 100) / 100,
+    delta: subMoney(current.moneyOut, prior.moneyOut),
   }
 }

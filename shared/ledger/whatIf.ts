@@ -2,8 +2,8 @@ import {
   dayNumber,
   goalProgress,
   paceForPeriod,
-  roundMoney,
 } from './goalProgress.ts'
+import { fromCents, toCents } from './money.ts'
 
 export type WindowLine = {
   ts: string
@@ -44,7 +44,7 @@ export function savingScenario(
         continue
       }
       if (transaction.debit > 0) {
-        income += transaction.debit
+        income += toCents(transaction.debit)
         lines.push({
           ts: transaction.ts,
           category: transaction.category,
@@ -52,7 +52,7 @@ export function savingScenario(
           direction: 'in',
         })
       } else if (transaction.credit > 0) {
-        expense += transaction.credit
+        expense += toCents(transaction.credit)
         lines.push({
           ts: transaction.ts,
           category: transaction.category,
@@ -62,17 +62,17 @@ export function savingScenario(
       }
     }
   }
-  income = roundMoney(income)
-  expense = roundMoney(expense)
+  income = fromCents(income)
+  expense = fromCents(expense)
   const source =
     adjustments ??
     lines.map((line) => ({ direction: line.direction, amount: line.amount }))
-  let forward = 0
+  let forwardCents = 0
   for (const item of source) {
     const amount = Number.isFinite(item.amount) ? Math.max(0, item.amount) : 0
-    forward += item.direction === 'in' ? amount : -amount
+    forwardCents += item.direction === 'in' ? toCents(amount) : -toCents(amount)
   }
-  forward = roundMoney(forward)
+  const forward = fromCents(forwardCents)
   const outcome = goalProgress(goal, transactions, today, {
     monthly: paceForPeriod(forward, days),
   })

@@ -19,6 +19,7 @@ import type {
 } from '@monledger/shared/schema/index'
 import { categoryForRemark } from '@monledger/shared/ledger/categoryRule'
 import { kindForDirection } from '@monledger/shared/ledger/categories'
+import { fromCents, toCents } from '@monledger/shared/ledger/money'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -538,17 +539,26 @@ export function Home() {
 
   const transactions = ledger.slice(0, 50)
   let balance: number | null = 0
+  let balanceCents = 0
   const byCurrency = new Map<string, number>()
   for (const wallet of wallets) {
     const currency = wallet.currency || 'HKD'
-    byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + wallet.balance)
+    byCurrency.set(
+      currency,
+      fromCents(
+        toCents(byCurrency.get(currency) ?? 0) + toCents(wallet.balance),
+      ),
+    )
     if (balance != null) {
       if (wallet.displayBalance == null) {
         balance = null
       } else {
-        balance += wallet.displayBalance
+        balanceCents += toCents(wallet.displayBalance)
       }
     }
+  }
+  if (balance != null) {
+    balance = fromCents(balanceCents)
   }
   const currencyLines = [...byCurrency.entries()].sort((a, b) => {
     if (a[0] === displayCurrency) {

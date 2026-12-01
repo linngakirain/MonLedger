@@ -1,8 +1,6 @@
-const averageMonthDays = 30.4375
+import { fromCents, subMoney, toCents } from './money.ts'
 
-export function roundMoney(amount: number) {
-  return Math.round(amount * 100) / 100
-}
+const averageMonthDays = 30.4375
 
 export function dayNumber(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -27,7 +25,7 @@ export function paceForPeriod(amount: number, days: number) {
   if (days <= 0) {
     return 0
   }
-  return roundMoney((amount * averageMonthDays) / days)
+  return fromCents(Math.round((toCents(amount) * averageMonthDays) / days))
 }
 
 export function goalProgress(
@@ -37,18 +35,18 @@ export function goalProgress(
   assumption?: { monthly?: number },
 ) {
   const start = goal.createdAt.replaceAll('-', '')
-  let income = 0
-  let expenditure = 0
+  let incomeCents = 0
+  let expenditureCents = 0
   for (const transaction of transactions) {
     if (transaction.ts.slice(0, 8) < start) {
       continue
     }
-    income += transaction.debit
-    expenditure += transaction.credit
+    incomeCents += toCents(transaction.debit)
+    expenditureCents += toCents(transaction.credit)
   }
-  income = roundMoney(income)
-  expenditure = roundMoney(expenditure)
-  const saved = roundMoney(income - expenditure)
+  const income = fromCents(incomeCents)
+  const expenditure = fromCents(expenditureCents)
+  const saved = fromCents(incomeCents - expenditureCents)
   const savingsRate = income === 0 ? null : saved / income
   const createdDay = dayNumber(goal.createdAt)
   const currentDay = dayNumber(today)
@@ -59,7 +57,6 @@ export function goalProgress(
       : Math.max(1, currentDay - createdDay + 1)
   const daysLeft =
     currentDay == null || completionDay == null ? 0 : completionDay - currentDay
-  const dailyNet = saved / elapsedDays
   const reached = saved >= goal.target
   const deadlinePassed = daysLeft < 0 && !reached
   let requiredMonthly: number | null
@@ -71,17 +68,18 @@ export function goalProgress(
     requiredMonthly = null
     projected = saved
   } else if (daysLeft === 0) {
-    requiredMonthly = roundMoney(goal.target - saved)
+    requiredMonthly = Math.max(0, subMoney(goal.target, saved))
     projected = saved
   } else {
-    requiredMonthly = roundMoney(
-      (goal.target - saved) / (daysLeft / averageMonthDays),
+    const needCents = Math.max(0, toCents(goal.target) - toCents(saved))
+    requiredMonthly = fromCents(
+      Math.round((needCents * averageMonthDays) / daysLeft),
     )
-    const pace =
+    const projectedAddCents =
       assumption?.monthly != null && Number.isFinite(assumption.monthly)
-        ? assumption.monthly / averageMonthDays
-        : dailyNet
-    projected = roundMoney(saved + pace * daysLeft)
+        ? Math.round((toCents(assumption.monthly) * daysLeft) / averageMonthDays)
+        : Math.round(((incomeCents - expenditureCents) * daysLeft) / elapsedDays)
+    projected = fromCents(toCents(saved) + projectedAddCents)
   }
   const likelihood = reached
     ? 1

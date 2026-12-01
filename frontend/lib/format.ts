@@ -1,16 +1,19 @@
 import type { Transaction } from '@monledger/shared/schema/index'
+import { roundMoney } from '@monledger/shared/ledger/money'
 
 export function formatMoney(amount: number) {
-  const sign = amount < 0 ? '−' : ''
-  return `${sign}${Math.abs(amount).toLocaleString('en-US', {
+  const value = roundMoney(amount)
+  const sign = value < 0 ? '−' : ''
+  return `${sign}${Math.abs(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
 }
 
 export function formatDollar(amount: number) {
-  const sign = amount < 0 ? '−' : ''
-  return `${sign}$${Math.abs(amount).toLocaleString('en-US', {
+  const value = roundMoney(amount)
+  const sign = value < 0 ? '−' : ''
+  return `${sign}$${Math.abs(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
