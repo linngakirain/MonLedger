@@ -7,8 +7,9 @@ import { StatusCode } from '@monledger/shared/types/statusCode'
 import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import {
-  adviceFallback,
   buildAdviceFacts,
+  factsForLlm,
+  fillAdviceReply,
   inferGoalName,
   matchGoal,
   resolveAdviceGoal,
@@ -362,39 +363,70 @@ async function askAdvice(
     return ratesUnavailable(res)
   }
 
-  const fallback = adviceFallback(built.facts)
-  const reply = await replyFromFacts({
+  const llmFacts = factsForLlm(built.facts) as unknown as Record<string, unknown>
+  const traced = await replyFromFacts({
     apiKey,
     model,
     question: req.body.question,
-    facts: built.facts as unknown as Record<string, unknown>,
-    fallback,
-    style: 'advice',
+    facts: llmFacts,
+    fallback: 'Could not form advice right now.',
   })
   const f = built.facts
+  const filled = fillAdviceReply(traced.reply, f)
+  const llmChose =
+    traced.sections.total ||
+    traced.sections.month ||
+    traced.sections.goal ||
+    traced.sections.months ||
+    traced.sections.vsPrior
+  const sections = llmChose ? traced.sections : filled.sections
+
+  const presentation: Record<string, unknown> = {
+    kind: 'advice' as const,
+    monthLabel: f.month.label,
+    displayCurrency: f.ccy,
+  }
+  if (sections.total) {
+    presentation.total = f.total
+    presentation.need = f.goal?.need ?? null
+  }
+  if (sections.month) {
+    presentation.moneyIn = f.month.in
+    presentation.moneyOut = f.month.out
+    presentation.trialBalance = f.month.tb
+  }
+  if (sections.months && f.months.length > 0) {
+    presentation.months = f.months
+  }
+  if (sections.vsPrior && f.vsPrior != null) {
+    presentation.spendVsPrior = {
+      priorLabel: f.vsPrior.priorLabel,
+      currentOut: f.vsPrior.currentOut,
+      priorOut: f.vsPrior.priorOut,
+      delta: f.vsPrior.delta,
+    }
+  }
+  if (sections.goal && f.goal != null) {
+    presentation.goal = {
+      name: f.goal.name,
+      currency: f.goal.ccy,
+      target: f.goal.target,
+      saved: f.goal.saved,
+      need: f.goal.need,
+      reached: f.goal.reached,
+      deadlinePassed: f.goal.overdue,
+      likelihoodPercent: f.goal.likelyPct,
+      requiredMonthly: f.goal.reqMo,
+      daysLeft: f.goal.daysLeft,
+    }
+    presentation.need = f.goal.need
+  }
+
   return res.json({
-    reply,
-    presentation: {
-      kind: 'advice' as const,
-      monthLabel: f.month,
-      displayCurrency: f.displayCurrency,
-      moneyIn: f.moneyIn,
-      moneyOut: f.moneyOut,
-      topCategories: f.topCategories.map((row) => ({
-        name: row.name,
-        amount: row.spent,
-      })),
-      spendVsPrior:
-        f.spendVsPrior == null
-          ? null
-          : {
-              priorLabel: f.spendVsPrior.priorMonth,
-              currentOut: f.spendVsPrior.currentOut,
-              priorOut: f.spendVsPrior.priorOut,
-              delta: f.spendVsPrior.delta,
-            },
-      goal: f.goal,
-    },
+    reply: filled.reply,
+    presentation,
+    llmInput: traced.llmInput,
+    llmOutput: traced.llmOutput,
   })
 }
 

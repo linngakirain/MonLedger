@@ -86,6 +86,22 @@ const GoalProgressSchema = z.object({
   requiredMonthly: z.number().nullable(),
   projected: z.number().optional(),
   daysLeft: z.number().optional(),
+  need: z.number().optional(),
+})
+
+const AdviceTrialRowSchema = z.object({
+  cat: z.string(),
+  net: z.number(),
+})
+
+const AdviceMonthSummarySchema = z.object({
+  id: z.string(),
+  items: z.array(
+    z.object({
+      cat: z.string(),
+      net: z.number(),
+    }),
+  ),
 })
 
 export const AssistantPresentationSchema = z.discriminatedUnion('kind', [
@@ -135,9 +151,12 @@ export const AssistantPresentationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('advice'),
     monthLabel: z.string(),
     displayCurrency: z.string(),
-    moneyIn: z.number(),
-    moneyOut: z.number(),
-    topCategories: z.array(CategoryRowSchema),
+    total: z.number().optional(),
+    moneyIn: z.number().optional(),
+    moneyOut: z.number().optional(),
+    trialBalance: z.array(AdviceTrialRowSchema).optional(),
+    months: z.array(AdviceMonthSummarySchema).optional(),
+    topCategories: z.array(CategoryRowSchema).optional(),
     spendVsPrior: z
       .object({
         priorLabel: z.string(),
@@ -145,8 +164,9 @@ export const AssistantPresentationSchema = z.discriminatedUnion('kind', [
         priorOut: z.number(),
         delta: z.number(),
       })
-      .nullable(),
-    goal: GoalProgressSchema.nullable(),
+      .optional(),
+    goal: GoalProgressSchema.nullable().optional(),
+    need: z.number().nullable().optional(),
   }),
 ])
 

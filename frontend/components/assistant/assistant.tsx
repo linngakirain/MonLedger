@@ -225,7 +225,7 @@ function provenanceForTurn(turn: AssistantTurn, sessionMonth: string) {
     return `Based on goal “${presentation.goal.name}” · ${presentation.goal.currency}`
   }
   if (presentation.kind === 'advice') {
-    return `Based on ${presentation.monthLabel} · ${presentation.displayCurrency}`
+    return `Based on total savings + ${presentation.monthLabel} · ${presentation.displayCurrency}`
   }
   return `Based on ${monthLabelFromYm(sessionMonth)}`
 }
@@ -296,11 +296,37 @@ function splitSentences(text: string) {
   if (trimmed.length === 0) {
     return [] as string[]
   }
-  const parts = trimmed.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
-  if (parts == null) {
-    return [trimmed]
+  const parts: string[] = []
+  let buf = ''
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!
+    buf += ch
+    if (ch !== '.' && ch !== '!' && ch !== '?') {
+      continue
+    }
+    const prev = trimmed[i - 1]
+    const next = trimmed[i + 1]
+    if (
+      ch === '.' &&
+      prev != null &&
+      next != null &&
+      prev >= '0' &&
+      prev <= '9' &&
+      next >= '0' &&
+      next <= '9'
+    ) {
+      continue
+    }
+    parts.push(buf.trim())
+    buf = ''
+    while (i + 1 < trimmed.length && /\s/.test(trimmed[i + 1]!)) {
+      i += 1
+    }
   }
-  return parts.map((part) => part.trim()).filter((part) => part.length > 0)
+  if (buf.trim().length > 0) {
+    parts.push(buf.trim())
+  }
+  return parts.filter((part) => part.length > 0)
 }
 
 function parseNumberedItems(text: string) {
@@ -608,7 +634,14 @@ export function Assistant() {
       const body = (await response.json().catch(() => null)) as {
         reply?: string
         presentation?: AssistantPresentation
+        llmInput?: unknown
+        llmOutput?: unknown
       } | null
+      if (mode === 'advice') {
+        // FIXME debugging log
+        console.log('[Advice] LLM input', body?.llmInput)
+        console.log('[Advice] LLM output', body?.llmOutput)
+      }
       if (body?.reply) {
         if (!response.ok) {
           setFormError(body.reply)

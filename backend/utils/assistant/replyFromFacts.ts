@@ -3,55 +3,131 @@ import {
   type GenaiModel,
 } from '#src/utils/genai/chatCompletions'
 
+type AdviceSectionFlags = {
+  total: boolean
+  month: boolean
+  goal: boolean
+  months: boolean
+  vsPrior: boolean
+}
+
 type ReplyFromFactsOptions = {
   apiKey: string
   model: GenaiModel
   question: string
   facts: Record<string, unknown>
   fallback: string
-  /** Advice coaching vs short lookup polish */
-  style?: 'advice' | 'brief'
 }
 
-/** NL answer grounded only in server-computed facts (no ledger dump). */
-export async function replyFromFacts(options: ReplyFromFactsOptions) {
-  const style = options.style ?? 'brief'
-  const isAdvice = style === 'advice'
+export type AdviceLlmTrace = {
+  reply: string
+  sections: AdviceSectionFlags
+  llmInput: { question: string; facts: Record<string, unknown> }
+  llmOutput: string | null
+}
+
+const emptySections: AdviceSectionFlags = {
+  total: false,
+  month: false,
+  goal: false,
+  months: false,
+  vsPrior: false,
+}
+
+function flag(value: unknown): boolean {
+  return value === true || value === 1 || value === 'true'
+}
+
+function parseSections(parsed: Record<string, unknown>): AdviceSectionFlags {
+  return {
+    total: flag(parsed.total),
+    month: flag(parsed.month),
+    goal: flag(parsed.goal),
+    months: flag(parsed.months),
+    vsPrior: flag(parsed.vsPrior),
+  }
+}
+
+/** LLM writes reply + section flags; server fills {{paths}} from Facts. */
+export async function replyFromFacts(
+  options: ReplyFromFactsOptions,
+): Promise<AdviceLlmTrace> {
+  const llmInput = {
+    question: options.question,
+    facts: options.facts,
+  }
   const text = await chatCompletions({
     apiKey: options.apiKey,
     model: options.model,
-    temperature: isAdvice ? 0.35 : 0.2,
+    temperature: 0.3,
     top_p: 1,
-    max_tokens: isAdvice ? 350 : 220,
+    max_tokens: 320,
     thinking: { type: 'disabled' },
     timeoutMs: 20000,
     messages: [
       {
         role: 'system',
-        content: isAdvice
-          ? [
-              'You are a practical personal finance coach for MonLedger.',
-              'Answer using only the provided facts. Do not invent numbers, categories, goals, or rates.',
-              'Give concrete next steps: cite required monthly saving if present, and name the largest spending categories the user could trim.',
-              'If the goal is already reached or the deadline passed, say so clearly and adjust advice.',
-              'Keep the reply under 120 words. No bullet markdown headings—short paragraphs or a short numbered list is fine.',
-            ].join(' ')
-          : 'You are a concise personal finance assistant. Answer using only the provided facts. Do not invent numbers, categories, or goals. Keep the reply under 80 words.',
+        content: [
+          'MonLedger coach. Answer only the asked question using Facts.',
+          'JSON: {"reply":"...", "total":bool, "month":bool, "goal":bool, "months":bool, "vsPrior":bool}.',
+          'Plain text; no markdown. Cite Facts only via {{path}} (never raw names, days, HKD, or money digits).',
+          'goal.reqMo = save/mo to hit the goal; goal.need = left to save; month.out = this month’s spend (not reqMo).',
+          '“Need monthly?” → {{goal.reqMo}} (+ goal fields). Cuts/spend only if asked. Pair {{month.tb.N.cat}} with {{month.tb.N.net}}.',
+          'Section bools: true only for UI blocks this answer uses.',
+          'Ex: {"reply":"Need ~{{goal.reqMo}}/mo for {{goal.name}} ({{goal.need}} left, ~{{goal.daysLeft}} days).","goal":true,"total":false,"month":false,"months":false,"vsPrior":false}',
+          'Ex: {"reply":"Cut {{month.tb.2.cat}} ({{month.tb.2.net}}).","month":true,"total":false,"goal":false,"months":false,"vsPrior":false}',
+        ].join(' '),
       },
       {
         role: 'user',
         content: [
-          `Question: ${options.question}`,
-          `Facts (JSON): ${JSON.stringify(options.facts)}`,
-          isAdvice
-            ? 'Write helpful saving advice grounded only in these facts.'
-            : 'Write a short helpful answer.',
+          `Q: ${options.question}`,
+          `Facts: ${JSON.stringify(options.facts)}`,
+          'JSON only.',
         ].join('\n'),
       },
     ],
   })
   if (text == null || text.trim().length === 0) {
-    return options.fallback
+    return {
+      reply: options.fallback,
+      sections: emptySections,
+      llmInput,
+      llmOutput: null,
+    }
   }
-  return text.trim()
+  const llmOutput = text
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1)) as Record<
+        string,
+        unknown
+      >
+      const sections = parseSections(parsed)
+      if (typeof parsed.reply === 'string' && parsed.reply.trim().length > 0) {
+        return {
+          reply: parsed.reply.trim(),
+          sections,
+          llmInput,
+          llmOutput,
+        }
+      }
+      return {
+        reply: options.fallback,
+        sections,
+        llmInput,
+        llmOutput,
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return {
+    reply: text.trim(),
+    sections: emptySections,
+    llmInput,
+    llmOutput,
+  }
 }

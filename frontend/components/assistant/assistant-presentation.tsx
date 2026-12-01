@@ -130,9 +130,12 @@ function GoalMeter({
           ? 'Reached'
           : goal.deadlinePassed
             ? 'Deadline passed'
-            : `${goal.likelihoodPercent}% likely`}
+            : `${goal.likelihoodPercent}% funded`}
+        {goal.need != null && goal.need > 0
+          ? ` · ${formatMoney(goal.need)} ${goal.currency} to go`
+          : null}
         {goal.requiredMonthly != null && !goal.reached
-          ? ` · Need ~${formatMoney(goal.requiredMonthly)} ${goal.currency}/mo`
+          ? ` · ~${formatMoney(goal.requiredMonthly)} ${goal.currency}/mo`
           : null}
       </p>
       {!goal.reached && !goal.deadlinePassed ? (
@@ -349,36 +352,103 @@ export function AssistantPresentationView({
           </table>
         </div>
       )
-    case 'advice':
+    case 'advice': {
+      const showTotal = typeof presentation.total === 'number'
+      const showMonth =
+        typeof presentation.moneyIn === 'number' &&
+        typeof presentation.moneyOut === 'number'
+      const showGoal = presentation.goal != null
+      const topCategories = presentation.topCategories ?? []
+      const trialBalance = presentation.trialBalance ?? []
+      const months = presentation.months ?? []
+      const spendVsPrior = presentation.spendVsPrior
+      const showTb = showMonth && trialBalance.length > 0
+      const showTop = topCategories.length > 0 && !showTb
+      const showMonths = months.length > 0
+      const showVsPrior = spendVsPrior != null
+      if (
+        !showTotal &&
+        !showMonth &&
+        !showGoal &&
+        !showTop &&
+        !showMonths &&
+        !showVsPrior
+      ) {
+        return null
+      }
       return (
         <div className="space-y-8">
-          <TotalsRow
-            moneyIn={presentation.moneyIn}
-            moneyOut={presentation.moneyOut}
-            currency={presentation.displayCurrency}
-            label={presentation.monthLabel}
-          />
-          {presentation.goal != null ? (
-            <GoalMeter goal={presentation.goal} />
+          {showTotal ? (
+            <div>
+              <h2 className={titleClass}>Total savings</h2>
+              <p className={cn(subtitleClass, 'mt-1')}>All wallets</p>
+              <p className={metricClass}>
+                {formatMoney(presentation.total!)}{' '}
+                <span className="text-sm font-medium">
+                  {presentation.displayCurrency}
+                </span>
+              </p>
+              {presentation.need != null && presentation.need > 0 ? (
+                <p className={cn(bodyClass, 'text-muted-foreground mt-2')}>
+                  Still need {formatMoney(presentation.need)}{' '}
+                  {presentation.displayCurrency}
+                  {showGoal ? ` for ${presentation.goal!.name}` : ''}
+                </p>
+              ) : null}
+            </div>
           ) : null}
-          {presentation.topCategories.length > 0 ? (
-            <CategoryTable
-              rows={presentation.topCategories}
+          {showMonth ? (
+            <TotalsRow
+              moneyIn={presentation.moneyIn!}
+              moneyOut={presentation.moneyOut!}
               currency={presentation.displayCurrency}
+              label={presentation.monthLabel}
             />
           ) : null}
-          {presentation.spendVsPrior != null ? (
+          {showTb ? (
+            <div>
+              <h2 className={titleClass}>By category</h2>
+              <p className={cn(subtitleClass, 'mt-1')}>
+                Net · {presentation.monthLabel}
+              </p>
+              <table className={cn('mt-3 w-full', bodyClass)}>
+                <thead>
+                  <tr className="border-b text-left">
+                    <th className={cn(subtitleClass, 'py-2')}>Category</th>
+                    <th className={cn(subtitleClass, 'py-2 text-right')}>Net</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trialBalance.map((row) => (
+                    <tr key={row.cat} className="border-b">
+                      <td className="py-2">{row.cat}</td>
+                      <td
+                        className={cn(
+                          'py-2 text-right tabular-nums font-medium',
+                          row.net < 0 ? 'text-destructive' : 'text-income',
+                        )}
+                      >
+                        {row.net > 0 ? '+' : ''}
+                        {formatMoney(row.net)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {showVsPrior ? (
             <div>
               <h2 className={titleClass}>Vs prior month</h2>
               <p className={cn(subtitleClass, 'mt-1')}>
-                Outflow · {presentation.spendVsPrior.priorLabel}
+                Outflow · {spendVsPrior.priorLabel}
               </p>
               <p className={cn(metricClass, 'mt-2')}>
-                {formatMoney(presentation.spendVsPrior.currentOut)}
+                {formatMoney(spendVsPrior.currentOut)}
                 <span className={cn(subtitleClass, 'mx-1.5 font-normal')}>
                   → prior
                 </span>
-                {formatMoney(presentation.spendVsPrior.priorOut)}{' '}
+                {formatMoney(spendVsPrior.priorOut)}{' '}
                 <span className="text-sm font-medium">
                   {presentation.displayCurrency}
                 </span>
@@ -386,14 +456,57 @@ export function AssistantPresentationView({
               <p className={cn(bodyClass, 'mt-1 tabular-nums')}>
                 <span className={subtitleClass}>Delta</span>{' '}
                 <span className="font-medium">
-                  {presentation.spendVsPrior.delta > 0 ? '+' : ''}
-                  {formatMoney(presentation.spendVsPrior.delta)}
+                  {spendVsPrior.delta > 0 ? '+' : ''}
+                  {formatMoney(spendVsPrior.delta)}
                 </span>
               </p>
             </div>
           ) : null}
+          {showGoal ? <GoalMeter goal={presentation.goal!} /> : null}
+          {showTop ? (
+            <CategoryTable
+              rows={topCategories}
+              currency={presentation.displayCurrency}
+            />
+          ) : null}
+          {showMonths ? (
+            <div>
+              <h2 className={titleClass}>Months summary</h2>
+              <p className={cn(subtitleClass, 'mt-1')}>Category net by month</p>
+              <div className="mt-3 space-y-4">
+                {months.map((month) => (
+                  <div key={month.id}>
+                    <p className={cn(bodyClass, 'font-medium')}>{month.id}</p>
+                    {month.items.length === 0 ? (
+                      <p className={cn(subtitleClass, 'mt-1')}>No activity</p>
+                    ) : (
+                      <ul className={cn(bodyClass, 'mt-1 space-y-0.5')}>
+                        {month.items.slice(0, 6).map((item) => (
+                          <li
+                            key={`${month.id}-${item.cat}`}
+                            className="flex justify-between gap-3 tabular-nums"
+                          >
+                            <span>{item.cat}</span>
+                            <span
+                              className={
+                                item.net < 0 ? 'text-destructive' : 'text-income'
+                              }
+                            >
+                              {item.net > 0 ? '+' : ''}
+                              {formatMoney(item.net)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       )
+    }
     default:
       return null
   }

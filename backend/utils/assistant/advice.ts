@@ -1,46 +1,67 @@
 import type { Pool } from 'pg'
-import { formatMoney } from '../../../frontend/lib/format.ts'
+import { formatDollar } from '../../../frontend/lib/format.ts'
+import { roundMoney } from '../../../shared/ledger/goalProgress.ts'
 import {
   chatCompletions,
   type GenaiModel,
 } from '#src/utils/genai/chatCompletions'
+import { convertAmount } from '../../routes/ledger/rates.ts'
 import {
+  categoryNetFacts,
   goalStatusFacts,
   loadLinesSince,
   loadMonthsLines,
   monthName,
   monthTotals,
   priorMonth,
+  recentMonthKeys,
   spendVsPriorFacts,
-  topCategoryFacts,
+  walletBalanceFacts,
   type GoalRow,
 } from './tools.ts'
 
 const ROUTER_MODEL: GenaiModel = 'DeepSeek-V4-Flash'
+const averageMonthDays = 30.4375
 
-export type AdviceFacts = {
-  month: string
-  displayCurrency: string
-  moneyIn: number
-  moneyOut: number
-  topCategories: { name: string; spent: number }[]
-  spendVsPrior: {
-    priorMonth: string
+type AdviceNetRow = {
+  cat: string
+  net: number
+}
+
+type AdviceMonthSummary = {
+  id: string
+  items: AdviceNetRow[]
+}
+
+type AdviceFacts = {
+  ccy: string
+  total: number
+  month: {
+    id: string
+    label: string
+    in: number
+    out: number
+    tb: AdviceNetRow[]
+  }
+  months: AdviceMonthSummary[]
+  vsPrior: {
+    priorId: string
+    priorLabel: string
     currentOut: number
     priorOut: number
     delta: number
   } | null
   goal: {
     name: string
-    currency: string
+    ccy: string
     target: number
     saved: number
-    reached: boolean
-    deadlinePassed: boolean
-    likelihoodPercent: number
-    requiredMonthly: number | null
-    projected: number
+    need: number
+    reqMo: number | null
     daysLeft: number
+    reached: boolean
+    overdue: boolean
+    likelyPct: number
   } | null
 }
 
@@ -147,6 +168,168 @@ export async function resolveAdviceGoal(
   return { ok: true, goal }
 }
 
+function ymFromKey(monthKey: string) {
+  return `${monthKey.slice(0, 4)}-${monthKey.slice(4, 6)}`
+}
+
+export function factsForLlm(facts: AdviceFacts) {
+  return {
+    ccy: facts.ccy,
+    total: facts.total,
+    month: {
+      id: facts.month.id,
+      label: facts.month.label,
+      in: facts.month.in,
+      out: facts.month.out,
+      tb: facts.month.tb,
+    },
+    months: facts.months,
+    vsPrior:
+      facts.vsPrior == null
+        ? null
+        : {
+            priorId: facts.vsPrior.priorId,
+            priorLabel: facts.vsPrior.priorLabel,
+            currentOut: facts.vsPrior.currentOut,
+            priorOut: facts.vsPrior.priorOut,
+            delta: facts.vsPrior.delta,
+          },
+    goal:
+      facts.goal == null
+        ? null
+        : {
+            name: facts.goal.name,
+            target: facts.goal.target,
+            saved: facts.goal.saved,
+            need: facts.goal.need,
+            reqMo: facts.goal.reqMo,
+            daysLeft: facts.goal.daysLeft,
+            ...(facts.goal.ccy !== facts.ccy ? { ccy: facts.goal.ccy } : {}),
+          },
+  }
+}
+
+function resolveReplyPath(root: unknown, path: string): unknown {
+  let current: unknown = root
+  for (const part of path.split('.')) {
+    if (current == null || typeof current !== 'object') {
+      return undefined
+    }
+    current = (current as Record<string, unknown>)[part]
+  }
+  return current
+}
+
+function isPlainCountPath(path: string) {
+  return /(^|\.)(daysLeft)$/.test(path)
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function formatReplyValue(path: string, value: unknown): string {
+  if (value == null) {
+    return ''
+  }
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (isPlainCountPath(path)) {
+      return String(Math.round(value))
+    }
+    // Wording ("up"/"down") carries direction; show magnitude only.
+    if (/(^|\.)delta$/.test(path)) {
+      return formatDollar(Math.abs(value))
+    }
+    return formatDollar(value)
+  }
+  return ''
+}
+
+type AdviceReplySections = {
+  total: boolean
+  month: boolean
+  goal: boolean
+  months: boolean
+  vsPrior: boolean
+}
+
+/** Map literal Fact names / day counts the model typed into {{paths}}. */
+function normalizeAdvicePlaceholders(
+  reply: string,
+  facts: AdviceFacts,
+): string {
+  let text = reply.trim().replace(/\*\*|__/g, '')
+  const vars = factsForLlm(facts)
+  if (facts.goal != null) {
+    text = text.replace(
+      new RegExp(`\\b${escapeRegExp(facts.goal.name)}\\b`, 'gi'),
+      '{{goal.name}}',
+    )
+    text = text.replace(/~\s*\d+\s*days?\b/gi, '~{{goal.daysLeft}} days')
+    text = text.replace(/\b\d+\s*days?\b/gi, '{{goal.daysLeft}} days')
+  }
+  const categories = vars.month.tb
+    .map((row, index) => ({ index, cat: row.cat }))
+    .filter((row) => row.cat.length > 0)
+    .sort((a, b) => b.cat.length - a.cat.length)
+  for (const row of categories) {
+    text = text.replace(
+      new RegExp(`\\b${escapeRegExp(row.cat)}\\b`, 'gi'),
+      `{{month.tb.${row.index}.cat}}`,
+    )
+  }
+  text = text.replace(/\s*\bHKD\b/gi, '')
+  return text
+}
+
+function sectionsFromPlaceholders(template: string): AdviceReplySections {
+  return {
+    total: /\{\{\s*total\s*\}\}/.test(template),
+    month: /\{\{\s*month[.\s]/.test(template),
+    goal: /\{\{\s*goal[.\s]/.test(template),
+    months: /\{\{\s*months[.\s]/.test(template),
+    vsPrior: /\{\{\s*vsPrior[.\s]/.test(template),
+  }
+}
+
+/** Normalize placeholders, derive UI sections, fill Fact values. */
+export function fillAdviceReply(
+  reply: string,
+  facts: AdviceFacts,
+): { reply: string; sections: AdviceReplySections } {
+  let text = normalizeAdvicePlaceholders(reply, facts)
+  const sections = sectionsFromPlaceholders(text)
+  const slots: string[] = []
+  text = text.replace(/\{\{\s*[a-zA-Z0-9_.]+\s*\}\}/g, (match) => {
+    slots.push(match)
+    return `\u0000${slots.length - 1}\u0000`
+  })
+  text = text.replace(/[−-]?\s*(?:HK\$|\$)\s*[\d,]+(?:\.\d{1,2})?/gi, '')
+  text = text.replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b/g, '')
+  text = text.replace(/\b\d+\.\d{2}\b/g, '')
+  text = text.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => {
+    return slots[Number(index)] ?? ''
+  })
+  if (text.includes('{{')) {
+    const vars = factsForLlm(facts)
+    text = text.replace(
+      /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g,
+      (_match, path: string) =>
+        formatReplyValue(path, resolveReplyPath(vars, path)),
+    )
+  }
+  return {
+    reply: text
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,;:!?)])/g, '$1')
+      .trim(),
+    sections,
+  }
+}
+
 export async function buildAdviceFacts(
   db: Pool,
   userId: number,
@@ -154,25 +337,35 @@ export async function buildAdviceFacts(
   today: string,
   displayCurrency: string,
   goal: GoalRow | null,
-): Promise<
-  | { ok: true; facts: AdviceFacts }
-  | { ok: false; error: 'rates' }
-> {
+): Promise<{ ok: true; facts: AdviceFacts } | { ok: false; error: 'rates' }> {
   const monthKey = month.replace('-', '')
+  const monthKeys = recentMonthKeys(month, 3)
+
+  const [balances, monthLines] = await Promise.all([
+    walletBalanceFacts(db, userId),
+    loadMonthsLines(db, userId, monthKeys),
+  ])
+  if (balances == null) {
+    return { ok: false, error: 'rates' }
+  }
+
+  let total = 0
+  for (const wallet of balances.wallets) {
+    if (wallet.displayBalance == null) {
+      return { ok: false, error: 'rates' }
+    }
+    total += wallet.displayBalance
+  }
+  total = roundMoney(total)
+
   const previous = priorMonth(month)
   const previousKey = previous.replace('-', '')
-  const monthLines = await loadMonthsLines(db, userId, [monthKey, previousKey])
   const currentLines = monthLines.filter((line) => line.ts.startsWith(monthKey))
   const priorLines = monthLines.filter((line) =>
     line.ts.startsWith(previousKey),
   )
-
   const totals = await monthTotals(currentLines, displayCurrency)
   if (totals == null) {
-    return { ok: false, error: 'rates' }
-  }
-  const top = await topCategoryFacts(currentLines, displayCurrency, 5)
-  if (top == null) {
     return { ok: false, error: 'rates' }
   }
   const compare = await spendVsPriorFacts(
@@ -183,30 +376,83 @@ export async function buildAdviceFacts(
   if (compare == null) {
     return { ok: false, error: 'rates' }
   }
+  const tbRows = await categoryNetFacts(currentLines, displayCurrency)
+  if (tbRows == null) {
+    return { ok: false, error: 'rates' }
+  }
+  const tb: AdviceNetRow[] = tbRows
+    .slice(0, 10)
+    .map((item) => ({ cat: item.name, net: item.net }))
+
+  const months: AdviceMonthSummary[] = []
+  for (const key of monthKeys) {
+    if (key === monthKey) {
+      continue // current month covered by month.tb
+    }
+    const lines = monthLines.filter((line) => line.ts.startsWith(key))
+    const items = await categoryNetFacts(lines, displayCurrency)
+    if (items == null) {
+      return { ok: false, error: 'rates' }
+    }
+    months.push({
+      id: ymFromKey(key),
+      items: items.slice(0, 6).map((item) => ({ cat: item.name, net: item.net })),
+    })
+  }
 
   let goalFacts: AdviceFacts['goal'] = null
   if (goal != null) {
-    const lines = await loadLinesSince(
+    const since = await loadLinesSince(
       db,
       userId,
       goal.createdAt.replaceAll('-', ''),
     )
-    const progress = await goalStatusFacts(goal, lines, today)
+    const progress = await goalStatusFacts(goal, since, today)
     if (progress.error === 'rates') {
       return { ok: false, error: 'rates' }
     }
     if (progress.error == null) {
+      const totalInGoalCcy = await convertAmount(
+        total,
+        displayCurrency,
+        goal.currency,
+      )
+      if (totalInGoalCcy == null) {
+        return { ok: false, error: 'rates' }
+      }
+      const funded = roundMoney(totalInGoalCcy)
+      const need = roundMoney(Math.max(0, goal.target - funded))
+      const reached = need <= 0
+      const daysLeft = progress.daysLeft
+      const overdue = daysLeft < 0 && !reached
+      let reqMo: number | null
+      if (reached) {
+        reqMo = 0
+      } else if (daysLeft < 0) {
+        reqMo = null
+      } else if (daysLeft === 0) {
+        reqMo = need
+      } else {
+        reqMo = roundMoney(need / (daysLeft / averageMonthDays))
+      }
+      const likelyPct = reached
+        ? 100
+        : overdue || goal.target <= 0
+          ? 0
+          : Math.round(
+              Math.min(1, Math.max(0, funded / goal.target)) * 100,
+            )
       goalFacts = {
-        name: progress.goal,
-        currency: progress.currency,
-        target: progress.target,
-        saved: progress.saved,
-        reached: progress.reached,
-        deadlinePassed: progress.deadlinePassed,
-        likelihoodPercent: Math.round(progress.likelihood * 100),
-        requiredMonthly: progress.requiredMonthly,
-        projected: progress.projected,
-        daysLeft: progress.daysLeft,
+        name: goal.name,
+        ccy: goal.currency,
+        target: goal.target,
+        saved: funded,
+        need,
+        reqMo,
+        daysLeft,
+        reached,
+        overdue,
+        likelyPct,
       }
     }
   }
@@ -214,13 +460,19 @@ export async function buildAdviceFacts(
   return {
     ok: true,
     facts: {
-      month: monthName(month),
-      displayCurrency,
-      moneyIn: totals.moneyIn,
-      moneyOut: totals.moneyOut,
-      topCategories: top,
-      spendVsPrior: {
-        priorMonth: monthName(previous),
+      ccy: displayCurrency,
+      total,
+      month: {
+        id: month,
+        label: monthName(month),
+        in: totals.moneyIn,
+        out: totals.moneyOut,
+        tb,
+      },
+      months,
+      vsPrior: {
+        priorId: previous,
+        priorLabel: monthName(previous),
         currentOut: compare.currentOut,
         priorOut: compare.priorOut,
         delta: compare.delta,
@@ -230,31 +482,3 @@ export async function buildAdviceFacts(
   }
 }
 
-export function adviceFallback(facts: AdviceFacts) {
-  const parts = [
-    `In ${facts.month}: ${formatMoney(facts.moneyIn)} ${facts.displayCurrency} in, ${formatMoney(facts.moneyOut)} ${facts.displayCurrency} out.`,
-  ]
-  if (facts.topCategories.length > 0) {
-    parts.push(
-      `Top spending: ${facts.topCategories
-        .slice(0, 3)
-        .map(
-          (item) =>
-            `${item.name} ${formatMoney(item.spent)} ${facts.displayCurrency}`,
-        )
-        .join('; ')}.`,
-    )
-  }
-  if (facts.goal != null) {
-    const g = facts.goal
-    const state = g.reached
-      ? 'Reached'
-      : g.deadlinePassed
-        ? 'Deadline passed'
-        : `${g.likelihoodPercent}% likely`
-    parts.push(
-      `${g.name}: saved ${formatMoney(g.saved)} ${g.currency} of ${formatMoney(g.target)} ${g.currency} (${state}). Required monthly: ${g.requiredMonthly == null ? 'n/a' : `${formatMoney(g.requiredMonthly)} ${g.currency}`}.`,
-    )
-  }
-  return parts.join(' ')
-}

@@ -136,6 +136,39 @@ export async function loadMonthsLines(
   return mapLines(result.rows)
 }
 
+export function recentMonthKeys(month: string, count = 3) {
+  const keys: string[] = []
+  let cursor = month
+  for (let i = 0; i < count; i++) {
+    keys.push(cursor.replace('-', ''))
+    cursor = priorMonth(cursor)
+  }
+  return keys.reverse()
+}
+
+export async function categoryNetFacts(
+  lines: AssistantLine[],
+  currency: string,
+): Promise<{ name: string; net: number }[] | null> {
+  const converted = await convertLines(lines, currency)
+  if (converted == null) {
+    return null
+  }
+  const nets = new Map<string, number>()
+  for (let i = 0; i < lines.length; i++) {
+    const money = converted[i]
+    const name = lines[i]?.category ?? ''
+    if (money == null || name === '') {
+      continue
+    }
+    const delta = money.debit - money.credit
+    nets.set(name, Math.round(((nets.get(name) ?? 0) + delta) * 100) / 100)
+  }
+  return [...nets.entries()]
+    .map(([name, net]) => ({ name, net }))
+    .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
+}
+
 export async function loadLinesSince(
   db: Pool,
   userId: number,

@@ -8,6 +8,14 @@ export function formatMoney(amount: number) {
   })}`
 }
 
+export function formatDollar(amount: number) {
+  const sign = amount < 0 ? '−' : ''
+  return `${sign}$${Math.abs(amount).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
 export function formatTime(ts: string) {
   if (!/^\d{12}$/.test(ts)) {
     return ts
