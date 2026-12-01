@@ -422,8 +422,6 @@ async function askAdvice(
   return res.json({
     reply: filled.reply,
     presentation,
-    llmInput: traced.llmInput,
-    llmOutput: traced.llmOutput,
   })
 }
 

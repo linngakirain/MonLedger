@@ -634,14 +634,7 @@ export function Assistant() {
       const body = (await response.json().catch(() => null)) as {
         reply?: string
         presentation?: AssistantPresentation
-        llmInput?: unknown
-        llmOutput?: unknown
       } | null
-      if (mode === 'advice') {
-        // FIXME debugging log
-        console.log('[Advice] LLM input', body?.llmInput)
-        console.log('[Advice] LLM output', body?.llmOutput)
-      }
       if (body?.reply) {
         if (!response.ok) {
           setFormError(body.reply)

@@ -19,11 +19,9 @@ type ReplyFromFactsOptions = {
   fallback: string
 }
 
-type AdviceLlmTrace = {
+type AdviceLlmAnswer = {
   reply: string
   sections: AdviceSectionFlags
-  llmInput: { question: string; facts: Record<string, unknown> }
-  llmOutput: string | null
 }
 
 const emptySections: AdviceSectionFlags = {
@@ -51,11 +49,7 @@ function parseSections(parsed: Record<string, unknown>): AdviceSectionFlags {
 /** LLM writes reply + section flags; server fills {{paths}} from Facts. */
 export async function replyFromFacts(
   options: ReplyFromFactsOptions,
-): Promise<AdviceLlmTrace> {
-  const llmInput = {
-    question: options.question,
-    facts: options.facts,
-  }
+): Promise<AdviceLlmAnswer> {
   const text = await chatCompletions({
     apiKey: options.apiKey,
     model: options.model,
@@ -89,14 +83,8 @@ export async function replyFromFacts(
     ],
   })
   if (text == null || text.trim().length === 0) {
-    return {
-      reply: options.fallback,
-      sections: emptySections,
-      llmInput,
-      llmOutput: null,
-    }
+    return { reply: options.fallback, sections: emptySections }
   }
-  const llmOutput = text
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start >= 0 && end > start) {
@@ -107,27 +95,12 @@ export async function replyFromFacts(
       >
       const sections = parseSections(parsed)
       if (typeof parsed.reply === 'string' && parsed.reply.trim().length > 0) {
-        return {
-          reply: parsed.reply.trim(),
-          sections,
-          llmInput,
-          llmOutput,
-        }
+        return { reply: parsed.reply.trim(), sections }
       }
-      return {
-        reply: options.fallback,
-        sections,
-        llmInput,
-        llmOutput,
-      }
+      return { reply: options.fallback, sections }
     } catch {
       // fall through
     }
   }
-  return {
-    reply: text.trim(),
-    sections: emptySections,
-    llmInput,
-    llmOutput,
-  }
+  return { reply: text.trim(), sections: emptySections }
 }
