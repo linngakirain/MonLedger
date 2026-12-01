@@ -83,7 +83,6 @@ export function goalProgress(
         : dailyNet
     projected = roundMoney(saved + pace * daysLeft)
   }
-  // FIXME
   const likelihood = reached
     ? 1
     : deadlinePassed || goal.target <= 0

@@ -1005,9 +1005,6 @@ export function Goals() {
                                   : scenario.outcome.deadlinePassed
                                     ? 'Deadline passed'
                                     : `${percent(scenario.outcome.likelihood)} likely`}
-                                <span className="text-muted-foreground ml-2 text-xs tracking-[0.14em] uppercase">
-                                  Fixme
-                                </span>
                               </p>
                               <div className="border-border mt-4 grid grid-cols-1 gap-y-6 border-t pt-4 lg:grid-cols-2 lg:gap-x-0 lg:gap-y-0">
                                 {(['in', 'out'] as const).map((direction) => {
