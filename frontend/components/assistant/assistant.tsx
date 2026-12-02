@@ -294,6 +294,65 @@ function ModeToggle({
   )
 }
 
+function FollowUpToggle({
+  on,
+  disabled,
+  onChange,
+}: {
+  on: boolean
+  disabled?: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <div className="group relative shrink-0">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={
+          on
+            ? 'Follow-up on. Include prior Q and A with this ask'
+            : 'Follow-up off. Ask as a new question'
+        }
+        disabled={disabled}
+        className="border-input bg-muted relative inline-flex h-10 w-[7.75rem] items-center rounded-full border px-1"
+        onClick={() => onChange(!on)}
+      >
+        <span
+          aria-hidden
+          className={`bg-card text-foreground absolute top-1 flex size-8 items-center justify-center rounded-full shadow-sm transition-[left] duration-200 ease-out ${
+            on ? 'left-[calc(100%-2.25rem)]' : 'left-1'
+          }`}
+        >
+          <span className="text-[10px] font-bold tracking-tight">
+            {on ? 'On' : 'Off'}
+          </span>
+        </span>
+        <span
+          className={`text-foreground w-full text-center text-xs font-medium transition-[padding] duration-200 ${
+            on ? 'pr-9' : 'pl-9'
+          }`}
+        >
+          Follow-up
+        </span>
+      </button>
+      <span
+        role="tooltip"
+        className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-56 -translate-x-1/2 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
+      >
+        <span className="font-semibold">
+          {on ? 'Follow-up on' : 'Follow-up off'}
+        </span>
+        <span className="mt-1 block opacity-90">
+          {on
+            ? 'Sends prior questions and replies as chatHistory with this ask.'
+            : 'Each ask stands alone without prior turns.'}
+        </span>
+      </span>
+    </div>
+  )
+}
+
 function splitSentences(text: string) {
   const trimmed = text.trim()
   if (trimmed.length === 0) {
@@ -469,6 +528,7 @@ export function Assistant() {
   const [hydrated, setHydrated] = useState(false)
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [followUp, setFollowUp] = useState(false)
 
   const modeTurns = mode === 'numbers' ? numbersTurns : adviceTurns
 
@@ -595,6 +655,7 @@ export function Assistant() {
     setFormError('')
     setHistoryOpen(false)
     setActiveTurnId(null)
+    setFollowUp(false)
     if (mode === 'numbers') {
       setNumbersTurns([])
     } else {
@@ -607,6 +668,7 @@ export function Assistant() {
     setFormError('')
     setHistoryOpen(false)
     setActiveTurnId(null)
+    setFollowUp(false)
   }
 
   async function onAsk(event: SubmitEvent<HTMLFormElement>) {
@@ -618,18 +680,29 @@ export function Assistant() {
     setFormError('')
     setHistoryOpen(false)
     setSubmitting(true)
+    const chatHistory =
+      followUp && modeTurns.length > 0
+        ? modeTurns.slice(-10).map((turn) => ({
+            question: turn.question.slice(0, 200),
+            reply: turn.reply.slice(0, 4000),
+          }))
+        : undefined
     try {
+      const payload = {
+        question: asked,
+        month,
+        today,
+        mode,
+        ...(mode === 'advice' && goalName !== '' ? { goal: goalName } : {}),
+        ...(chatHistory != null && chatHistory.length > 0
+          ? { chatHistory }
+          : {}),
+      }
       const response = await apiFetch('/assistant/ask', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: asked,
-          month,
-          today,
-          mode,
-          ...(mode === 'advice' && goalName !== '' ? { goal: goalName } : {}),
-        }),
+        body: JSON.stringify(payload),
       })
       const body = (await response.json().catch(() => null)) as {
         reply?: string
@@ -760,7 +833,12 @@ export function Assistant() {
                 }
               }}
             />
-            <div className="flex items-center justify-end gap-2 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2">
+              <FollowUpToggle
+                on={followUp}
+                disabled={submitting || modeTurns.length === 0}
+                onChange={setFollowUp}
+              />
               <ModeToggle
                 mode={mode}
                 disabled={submitting}

@@ -11,15 +11,21 @@ type AdviceSectionFlags = {
   vsPrior: boolean
 }
 
+type ChatHistoryTurn = {
+  question: string
+  reply: string
+}
+
 type ReplyFromFactsOptions = {
   apiKey: string
   model: GenaiModel
   question: string
   facts: Record<string, unknown>
   fallback: string
+  chatHistory?: ChatHistoryTurn[]
 }
 
-type AdviceLlmAnswer = {
+type AdviceLlmResult = {
   reply: string
   sections: AdviceSectionFlags
 }
@@ -49,7 +55,8 @@ function parseSections(parsed: Record<string, unknown>): AdviceSectionFlags {
 /** LLM writes reply + section flags; server fills {{paths}} from Facts. */
 export async function replyFromFacts(
   options: ReplyFromFactsOptions,
-): Promise<AdviceLlmAnswer> {
+): Promise<AdviceLlmResult> {
+  const history = options.chatHistory ?? []
   const text = await chatCompletions({
     apiKey: options.apiKey,
     model: options.model,
@@ -63,6 +70,7 @@ export async function replyFromFacts(
         role: 'system',
         content: [
           'MonLedger coach. Answer only the asked question using Facts.',
+          'If chatHistory is present, treat it as prior turns in this follow-up thread; stay consistent but answer the latest Q.',
           'JSON: {"reply":"...", "total":bool, "month":bool, "goal":bool, "months":bool, "vsPrior":bool}.',
           'Plain text; no markdown. Cite Facts only via {{path}} (never raw names, days, HKD, or money digits).',
           'goal.reqMo = save/mo to hit the goal; goal.need = left to save; month.out = this month’s spend (not reqMo).',
@@ -75,6 +83,9 @@ export async function replyFromFacts(
       {
         role: 'user',
         content: [
+          ...(history.length > 0
+            ? [`chatHistory: ${JSON.stringify(history)}`]
+            : []),
           `Q: ${options.question}`,
           `Facts: ${JSON.stringify(options.facts)}`,
           'JSON only.',
@@ -83,7 +94,10 @@ export async function replyFromFacts(
     ],
   })
   if (text == null || text.trim().length === 0) {
-    return { reply: options.fallback, sections: emptySections }
+    return {
+      reply: options.fallback,
+      sections: emptySections,
+    }
   }
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
@@ -95,12 +109,21 @@ export async function replyFromFacts(
       >
       const sections = parseSections(parsed)
       if (typeof parsed.reply === 'string' && parsed.reply.trim().length > 0) {
-        return { reply: parsed.reply.trim(), sections }
+        return {
+          reply: parsed.reply.trim(),
+          sections,
+        }
       }
-      return { reply: options.fallback, sections }
+      return {
+        reply: options.fallback,
+        sections,
+      }
     } catch {
       // fall through
     }
   }
-  return { reply: text.trim(), sections: emptySections }
+  return {
+    reply: text.trim(),
+    sections: emptySections,
+  }
 }

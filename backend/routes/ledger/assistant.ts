@@ -100,7 +100,9 @@ async function classify(
   categories: string[],
   goals: string[],
   wallets: string[],
+  chatHistory?: { question: string; reply: string }[],
 ) {
+  const history = chatHistory ?? []
   const text = await chatCompletions({
     apiKey,
     model: ROUTER_MODEL,
@@ -113,7 +115,7 @@ async function classify(
       {
         role: 'system',
         content:
-          'You classify ledger number questions. Reply with JSON only. Do not include amounts.',
+          'You classify ledger number questions. Reply with JSON only. Do not include amounts. If chatHistory is present, use it only to resolve follow-up references in the latest Question.',
       },
       {
         role: 'user',
@@ -142,6 +144,9 @@ async function classify(
           `Categories: ${categories.join(', ') || 'none'}.`,
           `Goals: ${goals.join(', ') || 'none'}.`,
           `Wallets: ${wallets.join(', ') || 'none'}.`,
+          ...(history.length > 0
+            ? [`chatHistory: ${JSON.stringify(history)}`]
+            : []),
           `Question: ${question}`,
         ].join('\n'),
       },
@@ -367,6 +372,9 @@ async function askAdvice(
     question: req.body.question,
     facts: llmFacts,
     fallback: 'Could not form advice right now.',
+    ...(req.body.chatHistory != null && req.body.chatHistory.length > 0
+      ? { chatHistory: req.body.chatHistory }
+      : {}),
   })
   const f = built.facts
   const filled = fillAdviceReply(traced.reply, f)
@@ -471,6 +479,7 @@ async function askNumbers(
         categories,
         goalNames,
         walletNames,
+        req.body.chatHistory,
       )
     } catch {
       classified = undefined

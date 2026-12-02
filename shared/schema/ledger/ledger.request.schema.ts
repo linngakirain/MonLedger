@@ -55,12 +55,18 @@ export const GoalPatchSchema = z.object({
   completion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 
+export const AssistantChatTurnSchema = z.object({
+  question: z.string().trim().min(1).max(200),
+  reply: z.string().trim().min(1).max(4000),
+})
+
 export const AssistantPostSchema = z.object({
   question: z.string().trim().min(1).max(200),
   month: z.string().regex(/^\d{4}-\d{2}$/),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   mode: z.enum(['numbers', 'advice']).default('numbers'),
   goal: z.string().trim().min(1).max(40).optional(),
+  chatHistory: z.array(AssistantChatTurnSchema).max(10).optional(),
 })
 
 const MoneyPairSchema = z.object({
