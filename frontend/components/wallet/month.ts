@@ -281,6 +281,22 @@ export function dayTrend(
   })
 }
 
+export function shiftWeek(weekStartMonday: string, deltaWeeks: number) {
+  if (!/^\d{8}$/.test(weekStartMonday)) {
+    return weekStartMonday
+  }
+  return addDays(weekStartMonday, deltaWeeks * 7)
+}
+
+export function formatWeekOf(weekStartMonday: string) {
+  if (!/^\d{8}$/.test(weekStartMonday)) {
+    return ''
+  }
+  const day = Number(weekStartMonday.slice(6, 8))
+  const label = monthLabels[Number(weekStartMonday.slice(4, 6)) - 1] ?? ''
+  return `${day} ${label}`
+}
+
 export function defaultWeekStartForMonth(month: string, todayYmd: string) {
   const weeks = weeksInMonth(month)
   if (weeks.length === 0) {

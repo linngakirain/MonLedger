@@ -3,7 +3,12 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import type { Goal, Transaction, Wallet } from '@monledger/shared/schema/index'
+import type {
+  Category,
+  Goal,
+  Transaction,
+  Wallet,
+} from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -36,7 +41,7 @@ type AdjustableLine = {
   category: string
   direction: 'in' | 'out'
   amount: string
-  added: boolean
+  ceiling: number
 }
 
 function amountOf(value: string) {
@@ -56,28 +61,74 @@ function sliderStep(max: number) {
   return 0.01
 }
 
-function budgetCeiling(target: number) {
-  return Math.ceil(Math.max(target, 1_000))
+function sliderMax(startingAmount: number) {
+  return Math.ceil(Math.max(startingAmount * 2, 1_000))
+}
+
+function sumKey(direction: 'in' | 'out', category: string) {
+  return `${direction}\0${category}`
+}
+
+/** One monthly slider per catalog category, plus any transaction name missing from the catalog. */
+function categoryAdjustments(
+  categories: Category[],
+  lines: { category: string; direction: 'in' | 'out'; amount: number }[],
+  elapsedMonths: number,
+): AdjustableLine[] {
+  const months = Math.max(elapsedMonths, 1)
+  const sums = new Map<string, number>()
+  for (const line of lines) {
+    const key = sumKey(line.direction, line.category)
+    sums.set(key, (sums.get(key) ?? 0) + line.amount)
+  }
+  const used = new Set<string>()
+  const rows: AdjustableLine[] = []
+  for (const category of categories) {
+    const direction = category.kind === 'income' ? 'in' : 'out'
+    const key = sumKey(direction, category.name)
+    used.add(key)
+    const amount = Math.round(((sums.get(key) ?? 0) / months) * 100) / 100
+    rows.push({
+      key: `cat-${direction}-${category.name}`,
+      category: category.name,
+      direction,
+      amount: amount.toFixed(2),
+      ceiling: sliderMax(amount),
+    })
+  }
+  for (const [key, raw] of sums) {
+    if (used.has(key)) {
+      continue
+    }
+    const split = key.indexOf('\0')
+    const direction = key.slice(0, split) as 'in' | 'out'
+    const category = key.slice(split + 1)
+    const amount = Math.round((raw / months) * 100) / 100
+    rows.push({
+      key: `extra-${direction}-${category}`,
+      category,
+      direction,
+      amount: amount.toFixed(2),
+      ceiling: sliderMax(amount),
+    })
+  }
+  return rows
 }
 
 function AmountSlider({
   id,
   category,
-  categoryEditable,
   value,
   max,
   tone,
   onAmount,
-  onCategory,
 }: {
   id: string
   category: string
-  categoryEditable?: boolean
   value: string
   max: number
   tone?: 'in' | 'out'
   onAmount: (value: string) => void
-  onCategory?: (value: string) => void
 }) {
   const parsed = /^\d{1,8}(\.\d{1,2})?$/.test(value) ? Number(value) : 0
   const ceiling = Math.max(1, Math.min(max, 99_999_999))
@@ -88,20 +139,9 @@ function AmountSlider({
       <div
         className={`border-input grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_6.5rem] items-center border lg:grid-cols-10 ${toneClass}`}
       >
-        {categoryEditable ? (
-          <input
-            aria-label={tone === 'out' ? 'Expense category' : 'Income category'}
-            maxLength={40}
-            value={category}
-            placeholder="Category"
-            className="min-w-0 bg-transparent px-3 text-sm outline-none lg:col-span-6"
-            onChange={(event) => onCategory?.(event.target.value)}
-          />
-        ) : (
-          <span className="min-w-0 truncate px-3 text-sm lg:col-span-6">
-            {category}
-          </span>
-        )}
+        <span className="min-w-0 truncate px-3 text-sm lg:col-span-6">
+          {category}
+        </span>
         <input
           id={id}
           inputMode="decimal"
@@ -132,6 +172,7 @@ export function Goals() {
   const [goals, setGoals] = useState<Goal[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [today, setToday] = useState('')
   const [figureSet, setFigureSet] = useState<{
     goals: Goal[]
@@ -156,27 +197,35 @@ export function Goals() {
   const [submitting, setSubmitting] = useState(false)
 
   async function loadGoals() {
-    const [goalResponse, transactionResponse, walletResponse] =
+    const [goalResponse, transactionResponse, walletResponse, categoryResponse] =
       await Promise.all([
         apiFetch('/goals/records', { credentials: 'include' }),
         apiFetch('/transactions?all=1', { credentials: 'include' }),
         apiFetch('/wallets', { credentials: 'include' }),
+        apiFetch('/categories', { credentials: 'include' }),
       ])
     if (
       goalResponse.status === 403 ||
       transactionResponse.status === 403 ||
-      walletResponse.status === 403
+      walletResponse.status === 403 ||
+      categoryResponse.status === 403
     ) {
       router.replace('/')
       return
     }
-    if (!goalResponse.ok || !transactionResponse.ok || !walletResponse.ok) {
+    if (
+      !goalResponse.ok ||
+      !transactionResponse.ok ||
+      !walletResponse.ok ||
+      !categoryResponse.ok
+    ) {
       setFormError('Something went wrong. Try again.')
       return
     }
     setGoals((await goalResponse.json()) as Goal[])
     setTransactions((await transactionResponse.json()) as Transaction[])
     setWallets((await walletResponse.json()) as Wallet[])
+    setCategories((await categoryResponse.json()) as Category[])
   }
 
   useEffect(() => {
@@ -402,31 +451,16 @@ export function Goals() {
       return
     }
     const goalLines = lines[goal.goalId]
-    const copied =
-      goalLines == null
-        ? []
-        : savingScenario(goal, goalLines, today).lines.map((line, index) => ({
-            key: `copy-${line.ts}-${line.category}-${index}`,
-            category: line.category,
-            direction: line.direction,
-            amount: line.amount.toFixed(2),
-            added: false,
-          }))
+    const scenario =
+      goalLines == null ? null : savingScenario(goal, goalLines, today)
     setTrialGoalId(goal.goalId)
-    setAdjustments(copied)
-  }
-
-  function addAdjustment(direction: 'in' | 'out') {
-    setAdjustments((current) => [
-      ...current,
-      {
-        key: `add-${direction}-${current.length}-${Date.now()}`,
-        category: '',
-        direction,
-        amount: '0.00',
-        added: true,
-      },
-    ])
+    setAdjustments(
+      categoryAdjustments(
+        categories,
+        scenario?.lines ?? [],
+        scenario?.elapsedMonths ?? 1,
+      ),
+    )
   }
 
   async function onCreate(event: SubmitEvent<HTMLFormElement>) {
@@ -1018,7 +1052,7 @@ export function Goals() {
                                       <p
                                         className={`text-sm font-medium ${outgoing ? 'text-destructive' : ''}`}
                                       >
-                                        {outgoing ? 'Expense' : 'Income'}
+                                        {outgoing ? 'Monthly expense' : 'Monthly income'}
                                       </p>
                                       {column.length === 0 ? (
                                         <p className="text-muted-foreground mt-3 text-sm">
@@ -1034,22 +1068,9 @@ export function Goals() {
                                               <AmountSlider
                                                 id={`adjust-${line.key}`}
                                                 category={line.category}
-                                                categoryEditable={line.added}
                                                 tone={line.direction}
-                                                max={budgetCeiling(goal.target)}
+                                                max={line.ceiling}
                                                 value={line.amount}
-                                                onCategory={(value) =>
-                                                  setAdjustments((current) =>
-                                                    current.map((item) =>
-                                                      item.key === line.key
-                                                        ? {
-                                                            ...item,
-                                                            category: value,
-                                                          }
-                                                        : item,
-                                                    ),
-                                                  )
-                                                }
                                                 onAmount={(value) =>
                                                   setAdjustments((current) =>
                                                     current.map((item) =>
@@ -1063,35 +1084,10 @@ export function Goals() {
                                                   )
                                                 }
                                               />
-                                              {line.added ? (
-                                                <button
-                                                  type="button"
-                                                  className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                                                  onClick={() =>
-                                                    setAdjustments((current) =>
-                                                      current.filter(
-                                                        (item) =>
-                                                          item.key !== line.key,
-                                                      ),
-                                                    )
-                                                  }
-                                                >
-                                                  Remove
-                                                </button>
-                                              ) : null}
                                             </li>
                                           ))}
                                         </ul>
                                       )}
-                                      <button
-                                        type="button"
-                                        className={`mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline ${outgoing ? 'text-destructive' : ''}`}
-                                        onClick={() => addAdjustment(direction)}
-                                      >
-                                        {outgoing
-                                          ? 'Add expense'
-                                          : 'Add income'}
-                                      </button>
                                     </div>
                                   )
                                 })}

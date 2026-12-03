@@ -9,8 +9,10 @@ import {
   chartEndFor,
   dayTrend,
   defaultWeekStartForMonth,
+  formatWeekOf,
   monthTrend,
   shiftMonth,
+  shiftWeek,
   summarizeMonth,
   summarizeRange,
   weekTrend,
@@ -129,12 +131,19 @@ export function MonthPanel({
 
   const balance = summary.moneyIn - summary.moneyOut
 
+  const todayYmd = todayLocalYmd()
+  const todayWeek = defaultWeekStartForMonth(todayYmd.slice(0, 7), todayYmd)
+  const dayLaterDisabled =
+    weekStart === '' || todayWeek === '' || weekStart >= todayWeek
+
   const chartTitle =
     grain === 'months'
       ? 'By month'
       : grain === 'weeks'
         ? `Weeks in ${month}`
-        : 'Days in week'
+        : weekStart === ''
+          ? 'Days in week'
+          : `Days in week of ${formatWeekOf(weekStart)}`
 
   const trendSection =
     trend.length === 0 ? null : (
@@ -146,7 +155,7 @@ export function MonthPanel({
           onGrain={setGrain}
           title={chartTitle}
           currency={currency}
-          showNav={grain === 'months'}
+          showNav
           onSelect={(key) => {
             setSelectedKey(key)
             if (grain === 'months') {
@@ -162,16 +171,38 @@ export function MonthPanel({
             }
           }}
           onEarlier={() => {
+            if (grain === 'days') {
+              if (weekStart === '') {
+                return
+              }
+              const next = shiftWeek(weekStart, -1)
+              setWeekStart(next)
+              setSelectedKey(`d:${next}`)
+              return
+            }
             if (month !== '') {
               onMonth(shiftMonth(month, -1))
             }
           }}
           onLater={() => {
+            if (grain === 'days') {
+              if (dayLaterDisabled || weekStart === '') {
+                return
+              }
+              const next = shiftWeek(weekStart, 1)
+              setWeekStart(next)
+              setSelectedKey(`d:${next}`)
+              return
+            }
             if (month !== '' && opened !== '' && month < opened) {
               onMonth(shiftMonth(month, 1))
             }
           }}
-          laterDisabled={month === '' || opened === '' || month >= opened}
+          laterDisabled={
+            grain === 'days'
+              ? dayLaterDisabled
+              : month === '' || opened === '' || month >= opened
+          }
         />
       </section>
     )

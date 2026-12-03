@@ -143,11 +143,20 @@ export function MonthTrend({
                 name === 'inflow' ? 'In' : 'Out',
               ]}
             />
-            <Bar dataKey="inflow" fill="var(--income)" radius={0} barSize={8}>
+            <Bar
+              dataKey="inflow"
+              fill="var(--income)"
+              radius={0}
+              barSize={8}
+              minPointSize={6}
+              cursor="pointer"
+            >
               {trend.map((row) => (
                 <Cell
                   key={row.key}
                   opacity={row.key === selectedKey ? 1 : 0.35}
+                  cursor="pointer"
+                  onClick={() => onSelect(row.key)}
                 />
               ))}
             </Bar>
@@ -156,11 +165,15 @@ export function MonthTrend({
               fill="var(--destructive)"
               radius={0}
               barSize={8}
+              minPointSize={6}
+              cursor="pointer"
             >
               {trend.map((row) => (
                 <Cell
                   key={row.key}
                   opacity={row.key === selectedKey ? 1 : 0.35}
+                  cursor="pointer"
+                  onClick={() => onSelect(row.key)}
                 />
               ))}
             </Bar>
