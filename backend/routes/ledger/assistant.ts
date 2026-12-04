@@ -19,7 +19,7 @@ import { replyFromFacts } from '#src/utils/assistant/replyFromFacts'
 import {
   categoryTotal,
   goalStatusFacts,
-  loadLinesSince,
+  loadWalletLines,
   loadMonthLines,
   loadMonthsLines,
   monthName,
@@ -422,6 +422,7 @@ async function askAdvice(
       deadlinePassed: f.goal.overdue,
       likelihoodPercent: f.goal.likelyPct,
       requiredMonthly: f.goal.reqMo,
+      projected: f.goal.projected,
       daysLeft: f.goal.daysLeft,
     }
     presentation.need = f.goal.need
@@ -664,11 +665,7 @@ async function askNumbers(
   if (goal.currency === '' || goal.completion === '') {
     return res.json({ reply: 'Add a currency and a completion date.' })
   }
-  const lines = await loadLinesSince(
-    db,
-    userId,
-    goal.createdAt.replaceAll('-', ''),
-  )
+  const lines = await loadWalletLines(db, userId)
   const facts = await goalStatusFacts(goal, lines, req.body.today)
   if (facts.error === 'incomplete') {
     return res.json({ reply: 'Add a currency and a completion date.' })

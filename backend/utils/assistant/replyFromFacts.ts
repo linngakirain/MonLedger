@@ -73,7 +73,7 @@ export async function replyFromFacts(
           'If chatHistory is present, treat it as prior turns in this follow-up thread; stay consistent but answer the latest Q.',
           'JSON: {"reply":"...", "total":bool, "month":bool, "goal":bool, "months":bool, "vsPrior":bool}.',
           'Plain text; no markdown. Cite Facts only via {{path}} (never raw names, days, HKD, or money digits).',
-          'goal.reqMo = save/mo to hit the goal; goal.need = left to save; month.out = this month’s spend (not reqMo).',
+          'goal.reqMo = save/mo to hit the goal; goal.need = left to save; goal.likelyPct = chance of reaching it by the completion date. month.out = this month’s spend (not reqMo).',
           '“Need monthly?” → {{goal.reqMo}} (+ goal fields). Cuts/spend only if asked. Pair {{month.tb.N.cat}} with {{month.tb.N.net}}.',
           'Section bools: true only for UI blocks this answer uses.',
           'Ex: {"reply":"Need ~{{goal.reqMo}}/mo for {{goal.name}} ({{goal.need}} left, ~{{goal.daysLeft}} days).","goal":true,"total":false,"month":false,"months":false,"vsPrior":false}',

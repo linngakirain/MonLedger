@@ -129,7 +129,7 @@ function GoalMeter({
           ? 'Reached'
           : goal.deadlinePassed
             ? 'Deadline passed'
-            : `${goal.likelihoodPercent}% funded`}
+            : `${goal.likelihoodPercent}% likely`}
         {goal.need != null && goal.need > 0
           ? ` · ${formatMoney(goal.need)} ${goal.currency} to go`
           : null}
@@ -139,7 +139,9 @@ function GoalMeter({
       </p>
       {!goal.reached && !goal.deadlinePassed ? (
         <div className="mt-3">
-          <p className={subtitleClass}>Likelihood</p>
+          <p className={subtitleClass}>
+            Likelihood · {goal.likelihoodPercent}%
+          </p>
           <div className="bg-muted mt-1.5 h-1.5 w-full">
             <div
               className="bg-foreground/70 h-1.5"

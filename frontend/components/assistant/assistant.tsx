@@ -10,6 +10,7 @@ import type {
 import { AssistantPresentationView } from '@/components/assistant/assistant-presentation'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
+import { HoverNote } from '@/components/ui/hover-note'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Select } from '@/components/ui/select'
@@ -274,22 +275,19 @@ function ModeToggle({
           {advice ? 'Advice' : 'Numbers'}
         </span>
       </button>
-      <span
-        role="tooltip"
-        className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-56 -translate-x-1/2 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
-      >
+      <HoverNote className="bottom-full left-1/2 mb-2 -translate-x-1/2">
         {advice ? (
           <>
             <span className="font-semibold">Switch to Numbers</span>
-            <span className="mt-1 block opacity-90">{NUMBERS_MODE_BLURB}</span>
+            <span className="mt-1 block">{NUMBERS_MODE_BLURB}</span>
           </>
         ) : (
           <>
             <span className="font-semibold">Switch to Advice</span>
-            <span className="mt-1 block opacity-90">{ADVICE_MODE_BLURB}</span>
+            <span className="mt-1 block">{ADVICE_MODE_BLURB}</span>
           </>
         )}
-      </span>
+      </HoverNote>
     </div>
   )
 }
@@ -336,19 +334,16 @@ function FollowUpToggle({
           Follow-up
         </span>
       </button>
-      <span
-        role="tooltip"
-        className="bg-foreground text-background pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-56 -translate-x-1/2 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
-      >
+      <HoverNote className="bottom-full left-1/2 mb-2 -translate-x-1/2">
         <span className="font-semibold">
           {on ? 'Follow-up on' : 'Follow-up off'}
         </span>
-        <span className="mt-1 block opacity-90">
+        <span className="mt-1 block">
           {on
             ? 'Sends prior questions and replies as chatHistory with this ask.'
             : 'Each ask stands alone without prior turns.'}
         </span>
-      </span>
+      </HoverNote>
     </div>
   )
 }

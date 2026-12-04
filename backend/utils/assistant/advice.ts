@@ -1,21 +1,14 @@
 import type { Pool } from 'pg'
 import { formatDollar } from '../../../frontend/lib/format.ts'
-import {
-  fromCents,
-  roundMoney,
-  subMoney,
-  sumMoney,
-  toCents,
-} from '../../../shared/ledger/money.ts'
+import { subMoney, sumMoney } from '../../../shared/ledger/money.ts'
 import {
   chatCompletions,
   type GenaiModel,
 } from '#src/utils/genai/chatCompletions'
-import { convertAmount } from '../../routes/ledger/rates.ts'
 import {
   categoryNetFacts,
   goalStatusFacts,
-  loadLinesSince,
+  loadWalletLines,
   loadMonthsLines,
   monthName,
   monthTotals,
@@ -27,7 +20,6 @@ import {
 } from './tools.ts'
 
 const ROUTER_MODEL: GenaiModel = 'DeepSeek-V4-Flash'
-const averageMonthDays = 30.4375
 
 type AdviceNetRow = {
   cat: string
@@ -68,6 +60,7 @@ type AdviceFacts = {
     reached: boolean
     overdue: boolean
     likelyPct: number
+    projected: number
   } | null
 }
 
@@ -209,6 +202,7 @@ export function factsForLlm(facts: AdviceFacts) {
             need: facts.goal.need,
             reqMo: facts.goal.reqMo,
             daysLeft: facts.goal.daysLeft,
+            likelyPct: facts.goal.likelyPct,
             ...(facts.goal.ccy !== facts.ccy ? { ccy: facts.goal.ccy } : {}),
           },
   }
@@ -287,6 +281,16 @@ function normalizeAdvicePlaceholders(
     )
   }
   text = text.replace(/\s*\bHKD\b/gi, '')
+  if (facts.goal != null) {
+    text = text.replace(
+      /~?\s*(?:HK\$|\$)?\s*[\d,]+(?:\.\d{1,2})?\s*\/\s*mo\b/gi,
+      '~{{goal.reqMo}}/mo',
+    )
+    text = text.replace(
+      /(?:HK\$|\$)?\s*[\d,]+(?:\.\d{1,2})?\s+left\b/gi,
+      '{{goal.need}} left',
+    )
+  }
   return text
 }
 
@@ -409,57 +413,24 @@ export async function buildAdviceFacts(
 
   let goalFacts: AdviceFacts['goal'] = null
   if (goal != null) {
-    const since = await loadLinesSince(
-      db,
-      userId,
-      goal.createdAt.replaceAll('-', ''),
-    )
-    const progress = await goalStatusFacts(goal, since, today)
+    const lines = await loadWalletLines(db, userId)
+    const progress = await goalStatusFacts(goal, lines, today)
     if (progress.error === 'rates') {
       return { ok: false, error: 'rates' }
     }
     if (progress.error == null) {
-      const totalInGoalCcy = await convertAmount(
-        total,
-        displayCurrency,
-        goal.currency,
-      )
-      if (totalInGoalCcy == null) {
-        return { ok: false, error: 'rates' }
-      }
-      const funded = roundMoney(totalInGoalCcy)
-      const need = Math.max(0, subMoney(goal.target, funded))
-      const reached = need <= 0
-      const daysLeft = progress.daysLeft
-      const overdue = daysLeft < 0 && !reached
-      let reqMo: number | null
-      if (reached) {
-        reqMo = 0
-      } else if (daysLeft < 0) {
-        reqMo = null
-      } else if (daysLeft === 0) {
-        reqMo = need
-      } else {
-        reqMo = fromCents(
-          Math.round((toCents(need) * averageMonthDays) / daysLeft),
-        )
-      }
-      const likelyPct = reached
-        ? 100
-        : overdue || goal.target <= 0
-          ? 0
-          : Math.round(Math.min(1, Math.max(0, funded / goal.target)) * 100)
       goalFacts = {
         name: goal.name,
         ccy: goal.currency,
         target: goal.target,
-        saved: funded,
-        need,
-        reqMo,
-        daysLeft,
-        reached,
-        overdue,
-        likelyPct,
+        saved: progress.saved,
+        need: Math.max(0, subMoney(goal.target, progress.saved)),
+        reqMo: progress.requiredMonthly,
+        daysLeft: progress.daysLeft,
+        reached: progress.reached,
+        overdue: progress.deadlinePassed,
+        likelyPct: Math.round(progress.likelihood * 100),
+        projected: progress.projected,
       }
     }
   }

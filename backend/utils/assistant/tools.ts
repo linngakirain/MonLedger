@@ -175,17 +175,16 @@ export async function categoryNetFacts(
     .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
 }
 
-export async function loadLinesSince(
+export async function loadWalletLines(
   db: Pool,
   userId: number,
-  yyyymmdd: string,
 ): Promise<AssistantLine[]> {
   const result = await db.query(
     `SELECT to_char(t.ts, 'YYYYMMDDHH24MI') AS ts, t.debit, t.credit, t.category, w.currency
      FROM transactions t
      JOIN wallets w ON w.wallet_id = t.wallet_id
-     WHERE t.user_id = $1 AND to_char(t.ts, 'YYYYMMDD') >= $2`,
-    [userId, yyyymmdd],
+     WHERE t.user_id = $1`,
+    [userId],
   )
   return mapLines(result.rows)
 }

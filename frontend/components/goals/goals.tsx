@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import type {
@@ -11,6 +11,7 @@ import type {
 } from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
+import { HoverNote } from '@/components/ui/hover-note'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,38 @@ function money(amount: number, currency: string) {
 
 function percent(rate: number) {
   return `${Math.round(rate * 100)}%`
+}
+
+function GoalStat({
+  label,
+  hint,
+  valueClassName,
+  wide,
+  children,
+}: {
+  label: string
+  hint: string
+  valueClassName?: string
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={`min-w-0 border-b py-3 ${wide ? 'sm:col-span-2 lg:col-span-2' : ''}`}
+    >
+      <dt className="group relative inline-block max-w-full">
+        <span className="text-muted-foreground cursor-help text-left text-xs tracking-[0.14em] uppercase underline-offset-4 group-hover:underline">
+          {label}
+        </span>
+        <HoverNote className="top-full left-0">{hint}</HoverNote>
+      </dt>
+      <dd
+        className={`mt-1 text-sm break-all tabular-nums sm:break-normal ${valueClassName ?? ''}`}
+      >
+        {children}
+      </dd>
+    </div>
+  )
 }
 
 type Progress = ReturnType<typeof goalProgress>
@@ -654,9 +687,25 @@ export function Goals() {
       />
       <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <h1 className="text-base font-bold tracking-tight">Goals</h1>
-        <p className="text-muted-foreground mt-1 text-sm font-medium">
-          Targets and progress
-        </p>
+        <div className="border-border bg-muted/30 mt-4 border px-4 py-3">
+          <ul className="text-muted-foreground space-y-1.5 text-sm leading-snug">
+            <li>
+              <span className="text-foreground font-medium">Already saved.</span>{' '}
+              The money already in your wallets counts, converted into this
+              goal’s currency.
+            </li>
+            <li>
+              <span className="text-foreground font-medium">Reached.</span> If
+              that amount is at least the target, the goal is reached.
+            </li>
+            <li>
+              <span className="text-foreground font-medium">Still short.</span>{' '}
+              The chance extends what you have saved since creating the goal
+              across the days left until the completion date. Money already in
+              the wallets is not added a second time.
+            </li>
+          </ul>
+        </div>
         <form
           className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
           onSubmit={onCreate}
@@ -841,13 +890,10 @@ export function Goals() {
                           >
                             Scenario
                           </Button>
-                          <span
-                            role="tooltip"
-                            className="bg-foreground text-background pointer-events-none absolute top-full right-0 z-20 mt-2 hidden w-56 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
-                          >
+                          <HoverNote className="top-full right-0 mt-2">
                             Preview how changing monthly savings or spending
                             would affect this goal—without saving changes.
-                          </span>
+                          </HoverNote>
                         </div>
                       )}
                     </div>
@@ -919,53 +965,49 @@ export function Goals() {
                           </p>
                           {trialOpen ? null : (
                             <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  In
-                                </dt>
-                                <dd className="mt-1 text-sm tabular-nums">
-                                  {money(progress.income, goal.currency)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Out
-                                </dt>
-                                <dd className="text-destructive mt-1 text-sm tabular-nums">
-                                  {money(-progress.expenditure, goal.currency)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Savings rate
-                                </dt>
-                                <dd className="mt-1 text-sm tabular-nums">
-                                  {progress.savingsRate == null
-                                    ? '—'
-                                    : percent(progress.savingsRate)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Required monthly
-                                </dt>
-                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                              <GoalStat
+                                label="Money in"
+                                hint="Money that came into your wallets after you made this goal, up to today. Money you already had before that is not counted here."
+                              >
+                                {money(progress.income, goal.currency)}
+                              </GoalStat>
+                              <GoalStat
+                                label="Money out"
+                                hint="Money that left your wallets after you made this goal, up to today. The minus sign means it went out."
+                                valueClassName="text-destructive"
+                              >
+                                {money(-progress.expenditure, goal.currency)}
+                              </GoalStat>
+                              <GoalStat
+                                label="Left from money in"
+                                hint="Out of the money that came in after you made this goal, this is how much you still have. 40% means you kept 40 out of every 100 that came in."
+                              >
+                                {progress.savingsRate == null
+                                  ? '—'
+                                  : percent(progress.savingsRate)}
+                              </GoalStat>
+                              {progress.reached ? null : (
+                                <GoalStat
+                                  label="Needed each month"
+                                  hint="How much extra to put aside every month so you have enough by the date you picked."
+                                >
                                   {progress.requiredMonthly == null
                                     ? '—'
                                     : money(
                                         progress.requiredMonthly,
                                         goal.currency,
                                       )}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3 sm:col-span-2 lg:col-span-2">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Projected
-                                </dt>
-                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                                </GoalStat>
+                              )}
+                              {progress.reached ? null : (
+                                <GoalStat
+                                  label="Expected at the deadline"
+                                  hint="A guess of how much you will have on the date you picked, if you keep saving the same way you have since you made this goal."
+                                  wide
+                                >
                                   {money(progress.projected, goal.currency)}
-                                </dd>
-                              </div>
+                                </GoalStat>
+                              )}
                             </dl>
                           )}
                         </>
@@ -1000,14 +1042,11 @@ export function Goals() {
                                 {trialOpen ? 'Close' : 'Scenario'}
                               </Button>
                               {trialOpen ? null : (
-                                <span
-                                  role="tooltip"
-                                  className="bg-foreground text-background pointer-events-none absolute top-full left-0 z-20 mt-2 hidden w-56 px-3 py-2 text-xs font-normal leading-snug group-hover:block group-focus-within:block"
-                                >
+                                <HoverNote className="top-full left-0 mt-2">
                                   Preview how changing monthly savings or
                                   spending would affect this goal—without saving
                                   changes.
-                                </span>
+                                </HoverNote>
                               )}
                             </div>
                           </div>

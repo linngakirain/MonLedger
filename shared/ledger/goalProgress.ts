@@ -35,19 +35,28 @@ export function goalProgress(
   assumption?: { monthly?: number },
 ) {
   const start = goal.createdAt.replaceAll('-', '')
-  let incomeCents = 0
-  let expenditureCents = 0
+  const todayKey = today.replaceAll('-', '')
+  let balanceInCents = 0
+  let balanceOutCents = 0
+  let paceIncomeCents = 0
+  let paceExpenditureCents = 0
   for (const transaction of transactions) {
-    if (transaction.ts.slice(0, 8) < start) {
-      continue
+    const debit = toCents(transaction.debit)
+    const credit = toCents(transaction.credit)
+    balanceInCents += debit
+    balanceOutCents += credit
+    const key = transaction.ts.slice(0, 8)
+    if (key >= start && key <= todayKey) {
+      paceIncomeCents += debit
+      paceExpenditureCents += credit
     }
-    incomeCents += toCents(transaction.debit)
-    expenditureCents += toCents(transaction.credit)
   }
-  const income = fromCents(incomeCents)
-  const expenditure = fromCents(expenditureCents)
-  const saved = fromCents(incomeCents - expenditureCents)
-  const savingsRate = income === 0 ? null : saved / income
+  const income = fromCents(paceIncomeCents)
+  const expenditure = fromCents(paceExpenditureCents)
+  const saved = fromCents(balanceInCents - balanceOutCents)
+  const paceNetCents = paceIncomeCents - paceExpenditureCents
+  const savingsRate =
+    paceIncomeCents === 0 ? null : paceNetCents / paceIncomeCents
   const createdDay = dayNumber(goal.createdAt)
   const currentDay = dayNumber(today)
   const completionDay = dayNumber(goal.completion)
@@ -80,9 +89,7 @@ export function goalProgress(
         ? Math.round(
             (toCents(assumption.monthly) * daysLeft) / averageMonthDays,
           )
-        : Math.round(
-            ((incomeCents - expenditureCents) * daysLeft) / elapsedDays,
-          )
+        : Math.round((paceNetCents * daysLeft) / elapsedDays)
     projected = fromCents(toCents(saved) + projectedAddCents)
   }
   const likelihood = reached
