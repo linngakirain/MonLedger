@@ -66,7 +66,8 @@ export const { handlers, signIn, signOut } = NextAuth({
         if (typeof username !== 'string' || typeof password !== 'string') {
           return null
         }
-        const response = await fetch('http://127.0.0.1:3000/auth/login', {
+        const apiOrigin = process.env.API_URL ?? 'http://127.0.0.1:4000'
+        const response = await fetch(`${apiOrigin}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password }),
