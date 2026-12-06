@@ -9,7 +9,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { formatMoney } from '@/lib/format'
+import type { PeriodGrain, TrendPoint } from '@/components/wallet/month'
 
 function Arrow({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -32,34 +34,57 @@ function Arrow({ direction }: { direction: 'left' | 'right' }) {
 
 export function MonthTrend({
   trend,
-  month,
+  selectedKey,
+  grain,
+  onGrain,
+  title,
   onSelect,
   currency,
   onEarlier,
   onLater,
   laterDisabled,
+  showNav,
 }: {
-  trend: {
-    key: string
-    label: string
-    inflow: number
-    outflow: number
-  }[]
-  month: string
-  onSelect: (month: string) => void
+  trend: TrendPoint[]
+  selectedKey: string
+  grain: PeriodGrain
+  onGrain: (grain: PeriodGrain) => void
+  title: string
+  onSelect: (key: string) => void
   currency: string
   onEarlier: () => void
   onLater: () => void
   laterDisabled: boolean
+  showNav: boolean
 }) {
   if (trend.length === 0) {
     return null
   }
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-medium">Recent months</h2>
-        <div className="flex items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-base font-bold tracking-tight">{title}</h2>
+          <p className="text-muted-foreground mt-1 text-sm font-medium">
+            Income and spending
+          </p>
+        </div>
+        <SegmentedControl
+          value={grain}
+          variant="neutral"
+          size="compact"
+          className="w-full sm:w-72"
+          aria-label="Chart period"
+          options={[
+            { value: 'months', label: 'Months' },
+            { value: 'weeks', label: 'Weeks' },
+            { value: 'days', label: 'Days' },
+          ]}
+          onChange={onGrain}
+        />
+      </div>
+      {showNav ? (
+        <div className="mt-2 flex items-center justify-end">
           <button
             type="button"
             aria-label="Earlier"
@@ -78,9 +103,9 @@ export function MonthTrend({
             <Arrow direction="right" />
           </button>
         </div>
-      </div>
+      ) : null}
       <p className="mt-2 flex gap-4 text-xs tracking-[0.14em] uppercase">
-        <span>In</span>
+        <span className="text-income">In</span>
         <span className="text-destructive">Out</span>
       </p>
       <div className="mt-3 h-44 w-full touch-pan-y">
@@ -120,12 +145,19 @@ export function MonthTrend({
             />
             <Bar
               dataKey="inflow"
-              fill="var(--foreground)"
+              fill="var(--income)"
               radius={0}
               barSize={8}
+              minPointSize={6}
+              cursor="pointer"
             >
               {trend.map((row) => (
-                <Cell key={row.key} opacity={row.key === month ? 1 : 0.35} />
+                <Cell
+                  key={row.key}
+                  opacity={row.key === selectedKey ? 1 : 0.35}
+                  cursor="pointer"
+                  onClick={() => onSelect(row.key)}
+                />
               ))}
             </Bar>
             <Bar
@@ -133,9 +165,16 @@ export function MonthTrend({
               fill="var(--destructive)"
               radius={0}
               barSize={8}
+              minPointSize={6}
+              cursor="pointer"
             >
               {trend.map((row) => (
-                <Cell key={row.key} opacity={row.key === month ? 1 : 0.35} />
+                <Cell
+                  key={row.key}
+                  opacity={row.key === selectedKey ? 1 : 0.35}
+                  cursor="pointer"
+                  onClick={() => onSelect(row.key)}
+                />
               ))}
             </Bar>
           </BarChart>

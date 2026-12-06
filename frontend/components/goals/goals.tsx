@@ -1,18 +1,31 @@
 'use client'
 
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react'
 import { signOut as endSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import type { Goal, Transaction, Wallet } from '@monledger/shared/schema/index'
+import type {
+  Category,
+  Goal,
+  Transaction,
+  Wallet,
+} from '@monledger/shared/schema/index'
 import { AccountHeader } from '@/components/account-header'
 import { Button } from '@/components/ui/button'
+import { HoverNote } from '@/components/ui/hover-note'
 import { Field } from '@/components/ui/field'
 import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api'
 import { formatMoney, transactionAmount } from '@/lib/format'
+import { isMoneyAmount, sanitizeMoneyInput } from '@/lib/moneyInput'
 import { goalProgress } from '@monledger/shared/ledger/goalProgress'
 import { savingScenario } from '@monledger/shared/ledger/whatIf'
+import {
+  DEFAULT_CURRENCY,
+  currencySelectOptions,
+  isSupportedCurrency,
+} from '@monledger/shared/ledger/currencies'
 
 function money(amount: number, currency: string) {
   return `${formatMoney(amount)} ${currency}`
@@ -22,6 +35,38 @@ function percent(rate: number) {
   return `${Math.round(rate * 100)}%`
 }
 
+function GoalStat({
+  label,
+  hint,
+  valueClassName,
+  wide,
+  children,
+}: {
+  label: string
+  hint: string
+  valueClassName?: string
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={`min-w-0 border-b py-3 ${wide ? 'sm:col-span-2 lg:col-span-2' : ''}`}
+    >
+      <dt className="group relative inline-block max-w-full">
+        <span className="text-muted-foreground cursor-help text-left text-xs tracking-[0.14em] uppercase underline-offset-4 group-hover:underline">
+          {label}
+        </span>
+        <HoverNote className="top-full left-0">{hint}</HoverNote>
+      </dt>
+      <dd
+        className={`mt-1 text-sm break-all tabular-nums sm:break-normal ${valueClassName ?? ''}`}
+      >
+        {children}
+      </dd>
+    </div>
+  )
+}
+
 type Progress = ReturnType<typeof goalProgress>
 
 type AdjustableLine = {
@@ -29,7 +74,7 @@ type AdjustableLine = {
   category: string
   direction: 'in' | 'out'
   amount: string
-  added: boolean
+  ceiling: number
 }
 
 function amountOf(value: string) {
@@ -49,28 +94,74 @@ function sliderStep(max: number) {
   return 0.01
 }
 
-function budgetCeiling(target: number) {
-  return Math.ceil(Math.max(target, 1_000))
+function sliderMax(startingAmount: number) {
+  return Math.ceil(Math.max(startingAmount * 2, 1_000))
+}
+
+function sumKey(direction: 'in' | 'out', category: string) {
+  return `${direction}\0${category}`
+}
+
+/** One monthly slider per catalog category, plus any transaction name missing from the catalog. */
+function categoryAdjustments(
+  categories: Category[],
+  lines: { category: string; direction: 'in' | 'out'; amount: number }[],
+  elapsedMonths: number,
+): AdjustableLine[] {
+  const months = Math.max(elapsedMonths, 1)
+  const sums = new Map<string, number>()
+  for (const line of lines) {
+    const key = sumKey(line.direction, line.category)
+    sums.set(key, (sums.get(key) ?? 0) + line.amount)
+  }
+  const used = new Set<string>()
+  const rows: AdjustableLine[] = []
+  for (const category of categories) {
+    const direction = category.kind === 'income' ? 'in' : 'out'
+    const key = sumKey(direction, category.name)
+    used.add(key)
+    const amount = Math.round(((sums.get(key) ?? 0) / months) * 100) / 100
+    rows.push({
+      key: `cat-${direction}-${category.name}`,
+      category: category.name,
+      direction,
+      amount: amount.toFixed(2),
+      ceiling: sliderMax(amount),
+    })
+  }
+  for (const [key, raw] of sums) {
+    if (used.has(key)) {
+      continue
+    }
+    const split = key.indexOf('\0')
+    const direction = key.slice(0, split) as 'in' | 'out'
+    const category = key.slice(split + 1)
+    const amount = Math.round((raw / months) * 100) / 100
+    rows.push({
+      key: `extra-${direction}-${category}`,
+      category,
+      direction,
+      amount: amount.toFixed(2),
+      ceiling: sliderMax(amount),
+    })
+  }
+  return rows
 }
 
 function AmountSlider({
   id,
   category,
-  categoryEditable,
   value,
   max,
   tone,
   onAmount,
-  onCategory,
 }: {
   id: string
   category: string
-  categoryEditable?: boolean
   value: string
   max: number
   tone?: 'in' | 'out'
   onAmount: (value: string) => void
-  onCategory?: (value: string) => void
 }) {
   const parsed = /^\d{1,8}(\.\d{1,2})?$/.test(value) ? Number(value) : 0
   const ceiling = Math.max(1, Math.min(max, 99_999_999))
@@ -81,27 +172,16 @@ function AmountSlider({
       <div
         className={`border-input grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_6.5rem] items-center border lg:grid-cols-10 ${toneClass}`}
       >
-        {categoryEditable ? (
-          <input
-            aria-label={tone === 'out' ? 'Expense category' : 'Income category'}
-            maxLength={40}
-            value={category}
-            placeholder="Category"
-            className="min-w-0 bg-transparent px-3 text-sm outline-none lg:col-span-6"
-            onChange={(event) => onCategory?.(event.target.value)}
-          />
-        ) : (
-          <span className="min-w-0 truncate px-3 text-sm lg:col-span-6">
-            {category}
-          </span>
-        )}
+        <span className="min-w-0 truncate px-3 text-sm lg:col-span-6">
+          {category}
+        </span>
         <input
           id={id}
           inputMode="decimal"
           aria-label={category === '' ? 'Amount' : `${category} amount`}
           value={value}
           className="border-input box-border h-10 w-full min-w-0 border-l bg-transparent px-2 text-right text-sm tabular-nums outline-none lg:col-span-4"
-          onChange={(event) => onAmount(event.target.value)}
+          onChange={(event) => onAmount(sanitizeMoneyInput(event.target.value))}
         />
       </div>
       <input
@@ -125,6 +205,7 @@ export function Goals() {
   const [goals, setGoals] = useState<Goal[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [today, setToday] = useState('')
   const [figureSet, setFigureSet] = useState<{
     goals: Goal[]
@@ -138,7 +219,7 @@ export function Goals() {
   const [adjustments, setAdjustments] = useState<AdjustableLine[]>([])
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
-  const [currency, setCurrency] = useState('')
+  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY)
   const [completion, setCompletion] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [draftName, setDraftName] = useState('')
@@ -149,27 +230,35 @@ export function Goals() {
   const [submitting, setSubmitting] = useState(false)
 
   async function loadGoals() {
-    const [goalResponse, transactionResponse, walletResponse] =
+    const [goalResponse, transactionResponse, walletResponse, categoryResponse] =
       await Promise.all([
         apiFetch('/goals/records', { credentials: 'include' }),
         apiFetch('/transactions?all=1', { credentials: 'include' }),
         apiFetch('/wallets', { credentials: 'include' }),
+        apiFetch('/categories', { credentials: 'include' }),
       ])
     if (
       goalResponse.status === 403 ||
       transactionResponse.status === 403 ||
-      walletResponse.status === 403
+      walletResponse.status === 403 ||
+      categoryResponse.status === 403
     ) {
       router.replace('/')
       return
     }
-    if (!goalResponse.ok || !transactionResponse.ok || !walletResponse.ok) {
+    if (
+      !goalResponse.ok ||
+      !transactionResponse.ok ||
+      !walletResponse.ok ||
+      !categoryResponse.ok
+    ) {
       setFormError('Something went wrong. Try again.')
       return
     }
     setGoals((await goalResponse.json()) as Goal[])
     setTransactions((await transactionResponse.json()) as Transaction[])
     setWallets((await walletResponse.json()) as Wallet[])
+    setCategories((await categoryResponse.json()) as Category[])
   }
 
   useEffect(() => {
@@ -183,7 +272,10 @@ export function Goals() {
           router.replace('/')
           return
         }
-        const body = (await response.json()) as { username: string }
+        const body = (await response.json()) as {
+          username: string
+          displayCurrency: string
+        }
         if (cancelled) {
           return
         }
@@ -191,6 +283,11 @@ export function Goals() {
         const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
         setToday(local.toISOString().slice(0, 10))
         setUsername(body.username)
+        setCurrency(
+          isSupportedCurrency(body.displayCurrency)
+            ? body.displayCurrency
+            : DEFAULT_CURRENCY,
+        )
         await loadGoals()
         if (!cancelled) {
           setReady(true)
@@ -361,11 +458,14 @@ export function Goals() {
   }, [goals, transactions, wallets, today])
 
   function validTarget(value: string) {
-    return /^\d{1,8}(\.\d{1,2})?$/.test(value) && Number(value) > 0
+    return isMoneyAmount(value)
   }
 
   function validCurrency(value: string) {
-    return /^[A-Za-z]{3}$/.test(value)
+    return (
+      isSupportedCurrency(value) ||
+      /^[A-Z]{3}$/.test(value.trim().toUpperCase())
+    )
   }
 
   function validDate(value: string) {
@@ -384,31 +484,16 @@ export function Goals() {
       return
     }
     const goalLines = lines[goal.goalId]
-    const copied =
-      goalLines == null
-        ? []
-        : savingScenario(goal, goalLines, today).lines.map((line, index) => ({
-            key: `copy-${line.ts}-${line.category}-${index}`,
-            category: line.category,
-            direction: line.direction,
-            amount: line.amount.toFixed(2),
-            added: false,
-          }))
+    const scenario =
+      goalLines == null ? null : savingScenario(goal, goalLines, today)
     setTrialGoalId(goal.goalId)
-    setAdjustments(copied)
-  }
-
-  function addAdjustment(direction: 'in' | 'out') {
-    setAdjustments((current) => [
-      ...current,
-      {
-        key: `add-${direction}-${current.length}-${Date.now()}`,
-        category: '',
-        direction,
-        amount: '0.00',
-        added: true,
-      },
-    ])
+    setAdjustments(
+      categoryAdjustments(
+        categories,
+        scenario?.lines ?? [],
+        scenario?.elapsedMonths ?? 1,
+      ),
+    )
   }
 
   async function onCreate(event: SubmitEvent<HTMLFormElement>) {
@@ -449,7 +534,7 @@ export function Goals() {
       }
       setName('')
       setTarget('')
-      setCurrency('')
+      setCurrency(DEFAULT_CURRENCY)
       setCompletion('')
       await loadGoals()
     } catch {
@@ -601,7 +686,26 @@ export function Goals() {
         onSignOut={signOut}
       />
       <section className="bg-card mx-auto w-full min-w-0 max-w-6xl flex-1 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <h1 className="text-sm font-medium">Goals</h1>
+        <h1 className="text-base font-bold tracking-tight">Goals</h1>
+        <div className="border-border bg-muted/30 mt-4 border px-4 py-3">
+          <ul className="text-muted-foreground space-y-1.5 text-sm leading-snug">
+            <li>
+              <span className="text-foreground font-medium">Already saved.</span>{' '}
+              The money already in your wallets counts, converted into this
+              goal’s currency.
+            </li>
+            <li>
+              <span className="text-foreground font-medium">Reached.</span> If
+              that amount is at least the target, the goal is reached.
+            </li>
+            <li>
+              <span className="text-foreground font-medium">Still short.</span>{' '}
+              The chance extends what you have saved since creating the goal
+              across the days left until the completion date. Money already in
+              the wallets is not added a second time.
+            </li>
+          </ul>
+        </div>
         <form
           className="mt-4 grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-5 [&>*]:min-w-0"
           onSubmit={onCreate}
@@ -614,22 +718,28 @@ export function Goals() {
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label="Target" htmlFor="goal-target">
+          <Field label="Target amount" htmlFor="goal-target">
             <Input
               id="goal-target"
               inputMode="decimal"
               value={target}
-              onChange={(event) => setTarget(event.target.value)}
+              onChange={(event) =>
+                setTarget(sanitizeMoneyInput(event.target.value))
+              }
             />
           </Field>
           <Field label="Currency" htmlFor="goal-currency">
-            <Input
+            <Select
               id="goal-currency"
               value={currency}
-              maxLength={3}
-              autoCapitalize="characters"
               onChange={(event) => setCurrency(event.target.value)}
-            />
+            >
+              {currencySelectOptions(currency).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Completion" htmlFor="goal-completion">
             <Input
@@ -692,7 +802,7 @@ export function Goals() {
                         />
                       </Field>
                       <Field
-                        label="Target"
+                        label="Target amount"
                         htmlFor={`edit-target-${goal.goalId}`}
                       >
                         <Input
@@ -700,7 +810,9 @@ export function Goals() {
                           inputMode="decimal"
                           value={draftTarget}
                           onChange={(event) =>
-                            setDraftTarget(event.target.value)
+                            setDraftTarget(
+                              sanitizeMoneyInput(event.target.value),
+                            )
                           }
                         />
                       </Field>
@@ -708,15 +820,19 @@ export function Goals() {
                         label="Currency"
                         htmlFor={`edit-currency-${goal.goalId}`}
                       >
-                        <Input
+                        <Select
                           id={`edit-currency-${goal.goalId}`}
                           value={draftCurrency}
-                          maxLength={3}
-                          autoCapitalize="characters"
                           onChange={(event) =>
                             setDraftCurrency(event.target.value)
                           }
-                        />
+                        >
+                          {currencySelectOptions(draftCurrency).map((code) => (
+                            <option key={code} value={code}>
+                              {code}
+                            </option>
+                          ))}
+                        </Select>
                       </Field>
                       <Field
                         label="Completion"
@@ -752,7 +868,7 @@ export function Goals() {
                   ) : anotherTrial ? (
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
+                        <p className="truncate text-base font-bold tracking-tight">
                           {goal.name}
                         </p>
                         <p className="text-muted-foreground mt-1 text-sm tabular-nums">
@@ -766,46 +882,45 @@ export function Goals() {
                         </p>
                       </div>
                       {goal.currency === '' || goal.completion === '' ? null : (
-                        <button
-                          type="button"
-                          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium underline-offset-4 hover:underline"
-                          onClick={() => openTrial(goal)}
-                        >
-                          What if
-                        </button>
+                        <div className="group relative shrink-0">
+                          <Button
+                            type="button"
+                            className="h-10"
+                            onClick={() => openTrial(goal)}
+                          >
+                            Scenario
+                          </Button>
+                          <HoverNote className="top-full right-0 mt-2">
+                            Preview how changing monthly savings or spending
+                            would affect this goal—without saving changes.
+                          </HoverNote>
+                        </div>
                       )}
                     </div>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <h2 className="max-w-full min-w-0 truncate text-sm font-medium">
+                      <div className="flex items-start justify-between gap-3">
+                        <h2 className="min-w-0 flex-1 truncate text-base font-bold tracking-tight">
                           {goal.name}
                         </h2>
-                        <button
-                          type="button"
-                          aria-label={`Edit ${goal.name}`}
-                          className="inline-flex size-11 cursor-pointer items-center justify-center"
-                          onClick={() => beginEdit(goal)}
-                        >
-                          <svg
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                            className="size-4"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button
+                            type="button"
+                            className="h-10"
+                            aria-label={`Edit ${goal.name}`}
+                            onClick={() => beginEdit(goal)}
                           >
-                            <path d="M9.5 2.5l4 4L6 14H2v-4L9.5 2.5z" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="text-destructive inline-flex min-h-11 cursor-pointer items-center text-sm font-medium underline-offset-4 hover:underline"
-                          disabled={submitting}
-                          onClick={() => onDelete(goal.goalId)}
-                        >
-                          Delete
-                        </button>
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            className="bg-destructive hover:bg-destructive/90 h-10 text-white"
+                            disabled={submitting}
+                            onClick={() => onDelete(goal.goalId)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
                       </div>
                       <p className="text-muted-foreground mt-1 text-sm">
                         {goal.currency === '' || goal.completion === ''
@@ -847,59 +962,52 @@ export function Goals() {
                               : progress.deadlinePassed
                                 ? 'Deadline passed'
                                 : `${percent(progress.likelihood)} likely`}
-                            <span className="text-muted-foreground ml-2 text-xs tracking-[0.14em] uppercase">
-                              Fixme
-                            </span>
                           </p>
                           {trialOpen ? null : (
                             <dl className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  In
-                                </dt>
-                                <dd className="mt-1 text-sm tabular-nums">
-                                  {money(progress.income, goal.currency)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Out
-                                </dt>
-                                <dd className="text-destructive mt-1 text-sm tabular-nums">
-                                  {money(-progress.expenditure, goal.currency)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Savings rate
-                                </dt>
-                                <dd className="mt-1 text-sm tabular-nums">
-                                  {progress.savingsRate == null
-                                    ? '—'
-                                    : percent(progress.savingsRate)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Required monthly
-                                </dt>
-                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                              <GoalStat
+                                label="Money in"
+                                hint="Money that came into your wallets after you made this goal, up to today. Money you already had before that is not counted here."
+                              >
+                                {money(progress.income, goal.currency)}
+                              </GoalStat>
+                              <GoalStat
+                                label="Money out"
+                                hint="Money that left your wallets after you made this goal, up to today. The minus sign means it went out."
+                                valueClassName="text-destructive"
+                              >
+                                {money(-progress.expenditure, goal.currency)}
+                              </GoalStat>
+                              <GoalStat
+                                label="Left from money in"
+                                hint="Out of the money that came in after you made this goal, this is how much you still have. 40% means you kept 40 out of every 100 that came in."
+                              >
+                                {progress.savingsRate == null
+                                  ? '—'
+                                  : percent(progress.savingsRate)}
+                              </GoalStat>
+                              {progress.reached ? null : (
+                                <GoalStat
+                                  label="Needed each month"
+                                  hint="How much extra to put aside every month so you have enough by the date you picked."
+                                >
                                   {progress.requiredMonthly == null
                                     ? '—'
                                     : money(
                                         progress.requiredMonthly,
                                         goal.currency,
                                       )}
-                                </dd>
-                              </div>
-                              <div className="min-w-0 border-b py-3 sm:col-span-2 lg:col-span-2">
-                                <dt className="text-muted-foreground text-xs tracking-[0.14em] uppercase">
-                                  Projected
-                                </dt>
-                                <dd className="mt-1 text-sm break-all tabular-nums sm:break-normal">
+                                </GoalStat>
+                              )}
+                              {progress.reached ? null : (
+                                <GoalStat
+                                  label="Expected at the deadline"
+                                  hint="A guess of how much you will have on the date you picked, if you keep saving the same way you have since you made this goal."
+                                  wide
+                                >
                                   {money(progress.projected, goal.currency)}
-                                </dd>
-                              </div>
+                                </GoalStat>
+                              )}
                             </dl>
                           )}
                         </>
@@ -920,15 +1028,27 @@ export function Goals() {
                             }
                           >
                             {trialOpen ? (
-                              <h3 className="text-sm font-medium">What if</h3>
+                              <h3 className="text-base font-bold tracking-tight">
+                                Scenario
+                              </h3>
                             ) : null}
-                            <button
-                              type="button"
-                              className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                              onClick={() => openTrial(goal)}
-                            >
-                              {trialOpen ? 'Close' : 'What if'}
-                            </button>
+                            <div className="group relative">
+                              <Button
+                                type="button"
+                                variant={trialOpen ? 'outline' : 'default'}
+                                className="h-10"
+                                onClick={() => openTrial(goal)}
+                              >
+                                {trialOpen ? 'Close' : 'Scenario'}
+                              </Button>
+                              {trialOpen ? null : (
+                                <HoverNote className="top-full left-0 mt-2">
+                                  Preview how changing monthly savings or
+                                  spending would affect this goal—without saving
+                                  changes.
+                                </HoverNote>
+                              )}
+                            </div>
                           </div>
                           {trialGoalId !== goal.goalId ? null : scenario ==
                             null ? (
@@ -956,9 +1076,6 @@ export function Goals() {
                                   : scenario.outcome.deadlinePassed
                                     ? 'Deadline passed'
                                     : `${percent(scenario.outcome.likelihood)} likely`}
-                                <span className="text-muted-foreground ml-2 text-xs tracking-[0.14em] uppercase">
-                                  Fixme
-                                </span>
                               </p>
                               <div className="border-border mt-4 grid grid-cols-1 gap-y-6 border-t pt-4 lg:grid-cols-2 lg:gap-x-0 lg:gap-y-0">
                                 {(['in', 'out'] as const).map((direction) => {
@@ -974,7 +1091,7 @@ export function Goals() {
                                       <p
                                         className={`text-sm font-medium ${outgoing ? 'text-destructive' : ''}`}
                                       >
-                                        {outgoing ? 'Expense' : 'Income'}
+                                        {outgoing ? 'Monthly expense' : 'Monthly income'}
                                       </p>
                                       {column.length === 0 ? (
                                         <p className="text-muted-foreground mt-3 text-sm">
@@ -990,22 +1107,9 @@ export function Goals() {
                                               <AmountSlider
                                                 id={`adjust-${line.key}`}
                                                 category={line.category}
-                                                categoryEditable={line.added}
                                                 tone={line.direction}
-                                                max={budgetCeiling(goal.target)}
+                                                max={line.ceiling}
                                                 value={line.amount}
-                                                onCategory={(value) =>
-                                                  setAdjustments((current) =>
-                                                    current.map((item) =>
-                                                      item.key === line.key
-                                                        ? {
-                                                            ...item,
-                                                            category: value,
-                                                          }
-                                                        : item,
-                                                    ),
-                                                  )
-                                                }
                                                 onAmount={(value) =>
                                                   setAdjustments((current) =>
                                                     current.map((item) =>
@@ -1019,35 +1123,10 @@ export function Goals() {
                                                   )
                                                 }
                                               />
-                                              {line.added ? (
-                                                <button
-                                                  type="button"
-                                                  className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-                                                  onClick={() =>
-                                                    setAdjustments((current) =>
-                                                      current.filter(
-                                                        (item) =>
-                                                          item.key !== line.key,
-                                                      ),
-                                                    )
-                                                  }
-                                                >
-                                                  Remove
-                                                </button>
-                                              ) : null}
                                             </li>
                                           ))}
                                         </ul>
                                       )}
-                                      <button
-                                        type="button"
-                                        className={`mt-2 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline ${outgoing ? 'text-destructive' : ''}`}
-                                        onClick={() => addAdjustment(direction)}
-                                      >
-                                        {outgoing
-                                          ? 'Add expense'
-                                          : 'Add income'}
-                                      </button>
                                     </div>
                                   )
                                 })}

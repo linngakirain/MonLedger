@@ -2,13 +2,13 @@ import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { findUserAuthByUsername } from '#src/utils/user/findUser'
 import type { UserPostAuthRequest } from '@monledger/shared/schema/index'
-import { verify } from 'node-argon2'
+import argon2 from 'argon2'
 import { type Response } from 'express'
 import { StatusCode } from '@monledger/shared/types/statusCode'
 
 async function isPasswordCorrect(hash: string, password: string) {
   try {
-    return await verify({ hash, password })
+    return await argon2.verify(hash, password)
   } catch {
     return false
   }

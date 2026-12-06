@@ -10,7 +10,7 @@ import { reject } from '#src/middlewares/reject'
 import type { ValidatedRequest } from '#src/types/ValidatedRequest'
 import { toAmount } from '#src/utils/money/toAmount'
 import { categoryForRemark } from '../../../shared/ledger/categoryRule.ts'
-import { saveCategory } from './categories.ts'
+import { categoryMatchesDirection } from './categories.ts'
 
 function money(value: unknown) {
   return Math.round(Number(value) * 100) / 100
@@ -282,7 +282,16 @@ export async function createTransaction(
       req.body.remark,
       req.body.category,
     )
-    await saveCategory(client, userId, category)
+    if (
+      !(await categoryMatchesDirection(
+        client,
+        userId,
+        category,
+        req.body.direction,
+      ))
+    ) {
+      throw new RequestStatus(StatusCode.BadRequest)
+    }
     await insertPosting(
       client,
       userId,
@@ -351,7 +360,16 @@ export async function updateTransaction(
       req.body.remark,
       req.body.category,
     )
-    await saveCategory(client, userId, category)
+    if (
+      !(await categoryMatchesDirection(
+        client,
+        userId,
+        category,
+        req.body.direction,
+      ))
+    ) {
+      throw new RequestStatus(StatusCode.BadRequest)
+    }
 
     const lines = postingLines(
       req.body.direction,

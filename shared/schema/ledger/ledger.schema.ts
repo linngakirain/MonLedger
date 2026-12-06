@@ -2,6 +2,13 @@ import { z } from 'zod'
 
 export const DirectionSchema = z.enum(['in', 'out'])
 
+export const CategoryKindSchema = z.enum(['income', 'expense'])
+
+export const CategorySchema = z.object({
+  name: z.string(),
+  kind: CategoryKindSchema,
+})
+
 export const WalletSchema = z.object({
   walletId: z.number().int().positive(),
   name: z.string(),
@@ -38,6 +45,8 @@ export const CategoryRuleSchema = z.object({
 })
 
 export type Direction = z.infer<typeof DirectionSchema>
+export type CategoryKind = z.infer<typeof CategoryKindSchema>
+export type Category = z.infer<typeof CategorySchema>
 export type CategoryRule = z.infer<typeof CategoryRuleSchema>
 export type Wallet = z.infer<typeof WalletSchema>
 export type Goal = z.infer<typeof GoalSchema>

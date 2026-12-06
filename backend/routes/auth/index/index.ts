@@ -1,8 +1,10 @@
 import {
+  AiSettingsPutSchema,
   DisplayCurrencySchema,
   UserAuthRequestSchema,
 } from '@monledger/shared/schema/index'
 import { Router } from 'express'
+import { getAiSettings, putAiSettings } from './aiSettings.ts'
 import { updateDisplayCurrency } from './currency.ts'
 import { currentSession } from './current.ts'
 import { login } from './login.ts'
@@ -21,4 +23,11 @@ router.patch(
   requireRoleMinimum('basic'),
   requireBody(DisplayCurrencySchema),
   updateDisplayCurrency,
+)
+router.get('/ai-settings', requireRoleMinimum('basic'), getAiSettings)
+router.put(
+  '/ai-settings',
+  requireRoleMinimum('basic'),
+  requireBody(AiSettingsPutSchema),
+  putAiSettings,
 )
